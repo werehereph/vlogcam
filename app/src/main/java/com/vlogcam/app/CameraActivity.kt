@@ -58,6 +58,7 @@ open class CameraActivity : Screen() {
     private lateinit var next: Button
     private lateinit var progress: ProgressBar
     private lateinit var micName: TextView
+    private var current = ""
     private val idle = mutableListOf<Button>()
     private val ui = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("vlog", MODE_PRIVATE) }
@@ -83,7 +84,7 @@ open class CameraActivity : Screen() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val white = Color.WHITE; val glass = 0x99000000.toInt()
+        val white = Color.WHITE; val glass = 0xC00B2E2C.toInt(); val teal = 0xFF2DD4BF.toInt(); val deep = 0xFF0A1718.toInt()
         preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
         val grid = ThirdsView(this).apply { visibility = View.GONE }
         guide = MoveGuide(this)
@@ -119,11 +120,12 @@ open class CameraActivity : Screen() {
         }
         val flip = btn("Flip") { front = !front; bind() }
         val undo = btn("Retake") { clips().lastOrNull()?.delete(); refresh() }
-        record = pill("Record", white, Color.BLACK) { tapRecord() }.apply { isEnabled = false }
-        idle += listOf(undo, flip)
+        val save = btn("Save") { askSave() }
+        record = pill("Record", teal, deep) { tapRecord() }.apply { isEnabled = false }
+        idle += listOf(undo, flip, save)
         status.maxLines = 2; status.setPadding(dp(14), dp(6), dp(14), dp(6))
         
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(0xFFFFC83D.toInt()) }
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(teal) }
         micName = label("Mic level", 10f, white).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, 0); visibility = View.INVISIBLE }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -139,16 +141,16 @@ open class CameraActivity : Screen() {
             idle += more
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(24)); clipToPadding = false
-                for (b in listOf(undo, pause, record, flip, more))
-                    addView(b.apply { elevation = dp(8).toFloat() }, LinearLayout.LayoutParams(-2, dp(if (b === record) 56 else 44)).apply { setMargins(dp(5), 0, dp(5), 0) })
+                for (b in listOf(undo, pause, record, save, flip, more))
+                    addView(b.apply { elevation = dp(8).toFloat(); setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, dp(if (b === record) 56 else 44), if (b === record) 1.4f else 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
             })
         }
-        next = pill("", glass, white) { tapRecord() }.apply { visibility = View.GONE; setPadding(dp(20), dp(10), dp(20), dp(10)) }
+        next = pill("", glass, white) { tapRecord() }.apply { visibility = View.GONE; setPadding(dp(26), dp(16), dp(26), dp(16)); elevation = dp(10).toFloat(); background = android.graphics.drawable.GradientDrawable().apply { setColor(0xE60A2624.toInt()); cornerRadius = dp(22).toFloat(); setStroke(dp(1), teal) } }
         big = label("", 56f, white, true).apply { setShadowLayer(24f, 0f, 4f, Color.BLACK) }
         val top = dp(if (wide) 70 else 96)
         val head = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; setPadding(dp(14), 0, dp(14), 0)
-            addView(status, -1, -2); addView(progress, -1, -2)
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; setPadding(dp(14), 0, dp(14), dp(4))
+            addView(status, -1, -2)
         }
         val view = FrameLayout(this).apply {
             addView(preview, -1, -1); addView(grid, -1, -1)
@@ -157,14 +159,25 @@ open class CameraActivity : Screen() {
             addView(ring, dp(64), dp(64))
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(progress, FrameLayout.LayoutParams(-1, dp(6), Gravity.TOP))
         }
-        next.translationY = dp(64).toFloat()
         setContentView(FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(deep)
             addView(view, FrameLayout.LayoutParams(-1, -1).apply { topMargin = top })
             addView(head, FrameLayout.LayoutParams(-1, top, Gravity.TOP))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         })
+        progress.progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
+            android.graphics.drawable.ColorDrawable(0x55FFFFFF),
+            android.graphics.drawable.ClipDrawable(android.graphics.drawable.ColorDrawable(teal), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)
+        )).apply { setId(1, android.R.id.progress) }
+        // make the camera area exactly the picture's shape, so its top edge is where the bar is
+        view.post {
+            val area = view.parent as View
+            val ratio = if (wide) 16f / 9 else 9f / 16
+            val h = minOf((area.height - top).toFloat(), area.width / ratio).toInt()
+            view.layoutParams = FrameLayout.LayoutParams((h * ratio).toInt(), h, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = top }
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (count > 0) cancelCount() else if (recording == null && !busy) { prefs.edit().putBoolean("open", false).apply(); finish() } else Toast.makeText(this@CameraActivity, "Please wait or stop recording first", Toast.LENGTH_SHORT).show()
@@ -236,7 +249,7 @@ open class CameraActivity : Screen() {
         val n = shot()
         guide.move = shots.getOrNull(n)?.let { move(it) }
         status.text = info(head(), timing(n, timeLeft(), 0L))
-        next.text = "Tap to record"
+        next.text = card(head(), "Tap to record")
         next.visibility = if (recording == null && count == 0 && (shots.isEmpty() || n < shots.size)) View.VISIBLE else View.GONE
     }
 
@@ -245,6 +258,12 @@ open class CameraActivity : Screen() {
         val last = clips().lastOrNull()?.name ?: return 0
         val n = last.substringBefore('-').toInt()
         return if (last.endsWith("p.mp4")) n else n + 1
+    }
+
+    /** The center card: which shot, then what to do, larger and in the theme color. */
+    private fun card(shot: String, action: String) = android.text.SpannableString("$shot\n$action").apply {
+        setSpan(android.text.style.AbsoluteSizeSpan(19, true), shot.length, length, 0)
+        setSpan(android.text.style.ForegroundColorSpan(0xFF2DD4BF.toInt()), shot.length, length, 0)
     }
 
     /** Line one: which shot. */
@@ -264,7 +283,7 @@ open class CameraActivity : Screen() {
         paused = !paused
         if (paused) { r.pause(); ui.removeCallbacks(scroll) } else { r.resume(); ui.post(scroll) }
         pause.text = if (paused) "Resume" else "Pause"
-        next.text = "Tap to resume"; next.visibility = if (paused) View.VISIBLE else View.GONE
+        next.text = card(current, "Tap to resume"); next.visibility = if (paused) View.VISIBLE else View.GONE
     }
 
     override fun onStop() {
@@ -323,6 +342,7 @@ open class CameraActivity : Screen() {
         next.visibility = View.GONE
         interrupted = false; paused = false; pause.text = "Pause"; pause.visibility = View.VISIBLE
         val title = head()
+        current = title
         val n = shot()
         micName.visibility = View.VISIBLE
         limit = timeLeft()
@@ -351,6 +371,17 @@ open class CameraActivity : Screen() {
                     if (!interrupted && file.exists() && (shots.isEmpty() || shot() >= shots.size)) { recording = null; join(); finish() } else refresh()
                 }
             }
+    }
+
+    /** Save button: keep what is filmed, or throw it away and start over. */
+    private fun askSave() {
+        val n = clips().size
+        if (n == 0) { Toast.makeText(this, "Record a clip first", Toast.LENGTH_SHORT).show(); return }
+        android.app.AlertDialog.Builder(this).setTitle("Finish this video?").setMessage("Clips recorded: $n")
+            .setPositiveButton("Save video") { _, _ -> join(); finish() }
+            .setNegativeButton("Delete clips") { _, _ -> clips().forEach { it.delete() }; prompter.scrollTo(0, 0); refresh() }
+            .setNeutralButton("Keep filming", null)
+            .show()
     }
 
     private fun join() {

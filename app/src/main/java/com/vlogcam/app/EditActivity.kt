@@ -99,14 +99,14 @@ class EditActivity : Screen() {
                     choose("editLength", "Length", listOf("15 seconds", "30 seconds", "60 seconds"), 1)
                     choose("editShape", "Video shape", listOf("Portrait", "Landscape"))
                     heading("3. Pick your clips")
-                    put(pill("Pick 4 to 10 videos", ink, bg) { many.launch("video/*") })
+                    put(pill("Pick 4 to 10 videos", getColor(R.color.accent), getColor(R.color.on)) { many.launch("video/*") })
                 }
                 "react" -> {
                     heading("2. Choose the layout")
                     choose("reactShape", "Phone position", listOf("Upright", "Sideways"))
                     choose("reactLook", "Layout", listOf("Stacked or side by side", "Face in a circle"))
                     heading("3. Pick what to react to")
-                    put(pill("Pick a video", ink, bg) { react.launch("video/*") })
+                    put(pill("Pick a video", getColor(R.color.accent), getColor(R.color.on)) { react.launch("video/*") })
                     val link = field("reactUrl", "Or paste a YouTube or web link")
                     put(link.clearable())
                     put(pill("React to this link", card, ink) {
@@ -117,7 +117,7 @@ class EditActivity : Screen() {
                 }
                 else -> {
                     heading("2. Pick your video")
-                    put(pill("Pick a video", ink, bg) { one.launch("video/*") })
+                    put(pill("Pick a video", getColor(R.color.accent), getColor(R.color.on)) { one.launch("video/*") })
                 }
             }
         }

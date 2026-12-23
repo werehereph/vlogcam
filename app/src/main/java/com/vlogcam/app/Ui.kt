@@ -12,7 +12,7 @@ fun Context.label(s: String, size: Float, color: Int, bold: Boolean = false) = T
 }
 fun Context.pill(s: String, fill: Int, ink: Int, click: () -> Unit) = Button(this).apply {
     text = s; isAllCaps = false; typeface = font(); textSize = 13f; setTextColor(ink); stateListAnimator = null
-    background = GradientDrawable().apply { setColor(fill); cornerRadius = dp(14).toFloat() }
+    background = GradientDrawable().apply { setColor(fill); cornerRadius = dp(14).toFloat(); if (fill == getColor(R.color.card)) setStroke(dp(1), (getColor(R.color.accent) and 0xFFFFFF) or 0x55000000) }
     minWidth = 0; minimumWidth = 0; setPadding(dp(14), 0, dp(14), 0); setOnClickListener { click() }
 }
 

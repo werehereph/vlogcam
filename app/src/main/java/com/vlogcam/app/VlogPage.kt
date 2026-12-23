@@ -48,7 +48,7 @@ class VlogPage : Screen() {
             choose("length", "Video length", listOf("No limit", "15 s", "30 s", "1 min", "3 min"))
             choose("countdown", "Countdown before each shot", listOf("Off", "3 s", "5 s", "10 s"), 1)
             choose("beauty", "Beauty", listOf("Off", "Light", "Medium", "Strong"))
-            put(pill("Start filming", ink, bg) { film() }, 24)
+            put(pill("Start filming", getColor(R.color.accent), getColor(R.color.on)) { film() }, 24)
         }
     }
 

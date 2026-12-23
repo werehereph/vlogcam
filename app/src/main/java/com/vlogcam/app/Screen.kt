@@ -26,7 +26,7 @@ abstract class Screen : ComponentActivity() {
         val ink = getColor(R.color.ink)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(52), dp(20), dp(32))
-            addView(label(title, 28f, ink, true)); addView(label(help, 14f, ink))
+            addView(label(title, 28f, getColor(R.color.accent), true)); addView(label(help, 14f, ink))
             build()
         }
         setContentView(ScrollView(this).apply { addView(col) })
@@ -35,7 +35,7 @@ abstract class Screen : ComponentActivity() {
 }
 
 fun LinearLayout.put(v: android.view.View, top: Int = 10) = addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(top) })
-fun LinearLayout.heading(s: String) = put(context.label(s, 18f, context.getColor(R.color.ink), true), 24)
+fun LinearLayout.heading(s: String) = put(context.label(s, 18f, context.getColor(R.color.accent), true), 24)
 
 /** A text box that remembers what was typed. */
 fun Context.field(key: String, tip: String, lines: Int = 1) = EditText(this).apply {
@@ -56,7 +56,7 @@ fun Activity.floatBack() {
     val b = TextView(this).apply {
         text = "\u2039  Back"; textSize = 12f; typeface = font(); gravity = Gravity.CENTER
         setTextColor(android.graphics.Color.WHITE); setPadding(dp(12), 0, dp(14), 0); elevation = dp(8).toFloat()
-        background = GradientDrawable().apply { setColor(0xE6202224.toInt()); cornerRadius = dp(16).toFloat() }
+        background = GradientDrawable().apply { setColor(0xE60F766E.toInt()); cornerRadius = dp(16).toFloat() }
         setOnClickListener { (this@floatBack as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
     }
     addContentView(b, FrameLayout.LayoutParams(-2, dp(32), Gravity.END or Gravity.TOP).apply {

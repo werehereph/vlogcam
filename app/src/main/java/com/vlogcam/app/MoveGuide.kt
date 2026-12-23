@@ -56,7 +56,7 @@ class MoveGuide(context: Context) : View(context) {
         paint.typeface = type; paint.textSize = 11 * d; paint.textAlign = Paint.Align.CENTER
         val w = paint.measureText(m.label) / 2 + 16 * d
         val top = maxOf(cy - half - 40 * d, 4 * d)
-        paint.color = 0x99000000.toInt()
+        paint.color = 0xCC0B2E2C.toInt()
         canvas.drawRoundRect(cx - w, top, cx + w, top + 30 * d, 15 * d, 15 * d, paint)
         paint.color = Color.WHITE
         canvas.drawText(m.label, cx, top + 20 * d, paint)
