@@ -32,7 +32,7 @@ class StoryJoiner(private val context: Context, private val cfg: JSONObject) {
             val layout = cfg.optString("layout", "p")
             val w = if (layout == "w") 1920 else 1080
             val h = if (layout == "w") 1080 else 1920
-            val overlay = BitmapOverlay.createStaticBitmapOverlay(context.overlay(context.getSharedPreferences("vlog", Context.MODE_PRIVATE), w, h))
+            val overlay = BitmapOverlay.createStaticBitmapOverlay(context.overlay(context.getSharedPreferences("vlog", Context.MODE_PRIVATE), w, h, cfg.optString("text")))
             val items = clips.map { clip ->
                 val length = clip.cutMs
                 val start = clip.startMs

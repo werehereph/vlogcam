@@ -39,7 +39,7 @@ private class ThirdsView(c: Context) : View(c) {
     }
 }
 
-open class CameraActivity : ComponentActivity() {
+open class CameraActivity : Screen() {
     private lateinit var preview: PreviewView
     private lateinit var video: VideoCapture<Recorder>
     private lateinit var status: TextView
@@ -151,6 +151,8 @@ open class CameraActivity : ComponentActivity() {
             }, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         })
+        status.setPadding(dp(104), dp(36), dp(16), dp(8))
+        floatBack(top = true)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (count > 0) cancelCount() else if (recording == null && !busy) { prefs.edit().putBoolean("open", false).apply(); finish() } else Toast.makeText(this@CameraActivity, "Please wait or stop recording first", Toast.LENGTH_SHORT).show()

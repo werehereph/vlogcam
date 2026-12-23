@@ -10,7 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import org.json.JSONObject
 
 /** Edit one video, edit 4 to 10 clips, or record a reaction. */
-class EditActivity : ComponentActivity() {
+class EditActivity : Screen() {
     private val prefs by lazy { getSharedPreferences("vlog", MODE_PRIVATE) }
     private val styles = listOf("classic", "alternate", "buildup", "burst", "full")
     private var working = false
@@ -32,7 +32,7 @@ class EditActivity : ComponentActivity() {
     private fun reactCfg(): String {
         fun hex(i: Int) = "#%06X".format(inks[i].second and 0xFFFFFF)
         val handle = prefs.getString("handle", "")!!.trim()
-        return JSONObject().put("text", prefs.getString("title", ""))
+        return JSONObject().put("text", prefs.getString("text-react", ""))
             .put("footer", if (handle.startsWith("@")) "Follow $handle" else handle)
             .put("textColor", hex(prefs.getInt("ink", 0))).put("bgColor", hex(prefs.getInt("bar", 1)))
             .put("bgOpacity", prefs.getInt("opacity", 40))
@@ -74,7 +74,7 @@ class EditActivity : ComponentActivity() {
         working = true
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         say("Making your video. Keep the app open.")
-        val cfg = JSONObject().put("layout", if (shape == 1) "w" else "p").put("out", "edit.mp4")
+        val cfg = JSONObject().put("layout", if (shape == 1) "w" else "p").put("out", "edit.mp4").put("text", prefs.getString(if (cut) "text-many" else "text-one", ""))
         StoryJoiner(applicationContext, cfg).join(clips) { out ->
             working = false
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -85,29 +85,41 @@ class EditActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val ink = getColor(R.color.ink); val card = getColor(R.color.card); val bg = getColor(R.color.bg)
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(24)) }
-        fun add(v: android.view.View, top: Int = 12) = page.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
-        fun choose(key: String, title: String, names: List<String>, def: Int = 0) =
-            add(drop(title, names, prefs.getInt(key, def)) { prefs.edit().putInt(key, it).apply() })
-        add(label("Edit one video", 18f, ink, true), 0)
-        add(label("Adds your title, handle and logo.", 13f, ink), 0)
-        add(pill("Pick a video", card, ink) { one.launch("video/*") })
-        add(label("Edit multiple clips", 18f, ink, true), 32)
-        choose("style", "Clip style", listOf("Classic", "Alternate", "Build up", "Burst", "Full"))
-        choose("editLength", "Length (Full keeps everything)", listOf("15 seconds", "30 seconds", "60 seconds"), 1)
-        choose("editShape", "Video shape", listOf("Portrait", "Landscape"))
-        add(pill("Pick 4 to 10 videos", card, ink) { many.launch("video/*") })
-        add(label("Reaction video", 18f, ink, true), 32)
-        choose("reactShape", "Phone position", listOf("Upright", "Sideways"))
-        choose("reactLook", "Layout", listOf("Stacked or side by side", "Face in a circle"))
-        add(pill("Pick a video to react to", card, ink) { react.launch("video/*") })
-        val link = EditText(this).apply { hint = "Or paste a YouTube or web link"; isSingleLine = true; typeface = font(); textSize = 14f }
-        add(link)
-        add(pill("React to this link", ink, bg) {
-            val url = link.text.toString().trim()
-            if (url.startsWith("https://")) startActivity(Intent(this, LinkReactionActivity::class.java).putExtra("url", url).putExtra("cfg", reactCfg()))
-            else say("Paste a link that starts with https://")
-        })
-        setContentView(ScrollView(this).apply { addView(page) })
+        val which = intent.getStringExtra("page")
+        val title = when (which) { "many" -> "Edit multiple clips"; "react" -> "Reaction video"; else -> "Edit one video" }
+        page(title, "Type your text, then pick your video. Your handle is added for you.") {
+            fun choose(key: String, name: String, names: List<String>, def: Int = 0) =
+                put(drop(name, names, prefs.getInt(key, def)) { prefs.edit().putInt(key, it).apply() })
+            heading("1. Text on the video (optional)")
+            put(field("text-$which", "Type your text"), 0)
+            when (which) {
+                "many" -> {
+                    heading("2. Choose the style")
+                    choose("style", "Clip style", listOf("Classic", "Alternate", "Build up", "Burst", "Full"))
+                    choose("editLength", "Length (Full keeps everything)", listOf("15 seconds", "30 seconds", "60 seconds"), 1)
+                    choose("editShape", "Video shape", listOf("Portrait", "Landscape"))
+                    heading("3. Pick your clips")
+                    put(pill("Pick 4 to 10 videos", ink, bg) { many.launch("video/*") })
+                }
+                "react" -> {
+                    heading("2. Choose the layout")
+                    choose("reactShape", "Phone position", listOf("Upright", "Sideways"))
+                    choose("reactLook", "Layout", listOf("Stacked or side by side", "Face in a circle"))
+                    heading("3. Pick what to react to")
+                    put(pill("Pick a video", ink, bg) { react.launch("video/*") })
+                    val link = field("reactUrl", "Or paste a YouTube or web link")
+                    put(link)
+                    put(pill("React to this link", card, ink) {
+                        val url = link.text.toString().trim()
+                        if (url.startsWith("https://")) startActivity(Intent(context, LinkReactionActivity::class.java).putExtra("url", url).putExtra("cfg", reactCfg()))
+                        else say("Paste a link that starts with https://")
+                    })
+                }
+                else -> {
+                    heading("2. Pick your video")
+                    put(pill("Pick a video", ink, bg) { one.launch("video/*") })
+                }
+            }
+        }
     }
 }

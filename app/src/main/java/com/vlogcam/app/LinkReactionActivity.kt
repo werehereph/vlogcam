@@ -70,6 +70,7 @@ class LinkReactionActivity : ComponentActivity() {
             addView(me, LinearLayout.LayoutParams(if (wide) 0 else -1, if (wide) -1 else 0, 1f))
         })
         button.setOnClickListener { if (recording == null) record(cfg) else recording?.stop() }
+        floatBack(top = true)
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) startCamera() else permissions.launch(needed)
     }

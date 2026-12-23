@@ -17,6 +17,8 @@
     <activity android:name=".ReactionActivity" android:screenOrientation="portrait"/>
     <activity android:name=".ReactionLandscapeActivity" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
     <activity android:name=".LinkReactionActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
+    <activity android:name=".VlogPage" android:windowSoftInputMode="adjustResize"/>
+    <activity android:name=".SettingsActivity"/>
     <service android:name=".SaveService" android:foregroundServiceType="dataSync" android:exported="false"/>
   </application>
 </manifest>

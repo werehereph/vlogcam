@@ -9,7 +9,7 @@ val shotTypes = listOf("Wide shot", "Medium shot", "Close-up", "Detail", "Selfie
 val shotSeconds = listOf(0, 3, 5, 10, 15, 30, 60)
 
 /** Build your own guide. Each shot is saved as one line: description|MOVE|shot type|seconds */
-class ShotStudioActivity : ComponentActivity() {
+class ShotStudioActivity : Screen() {
     private class Row(val type: Spinner, val move: Spinner, val time: Spinner, val text: EditText)
     private val rows = mutableListOf<Row>()
     private lateinit var list: LinearLayout
@@ -54,26 +54,27 @@ class ShotStudioActivity : ComponentActivity() {
             }
         }
         val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(24))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(100))
             addView(label("Shot Studio", 26f, ink, true)); addView(name); addView(list)
             addView(pill("Add shot", card, ink) { show(lines() + "|HOLD|Wide shot|0") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(20); bottomMargin = dp(10) })
             addView(pill("Save and use", ink, bg) {
                 val n = name.text.toString().replace('/', ' ').trim().let { if (it.isEmpty() || it in templates) "My guide $it".trim() else it }
                 if (rows.isEmpty()) Toast.makeText(context, "Add a shot first", Toast.LENGTH_SHORT).show()
                 else {
-                    prefs.edit().putStringSet("mine", mine + n).putString("guide-$n", lines().joinToString("\n")).apply()
+                    prefs.edit().putStringSet("mine", mine + n).putString("name", n).putString("guide-$n", lines().joinToString("\n")).apply()
                     setResult(RESULT_OK, Intent().putExtra("name", n)); finish()
                 }
             }, -1, dp(56))
             if (from in mine) addView(pill("Delete this guide", bg, ink) {
                 android.app.AlertDialog.Builder(context).setMessage("Delete $from?").setNegativeButton("Keep", null)
                     .setPositiveButton("Delete") { _, _ ->
-                        prefs.edit().putStringSet("mine", mine - from).remove("guide-$from").apply()
+                        prefs.edit().putStringSet("mine", mine - from).remove("guide-$from").putString("name", "Daily life").apply()
                         setResult(RESULT_OK, Intent().putExtra("name", "Daily life")); finish()
                     }.show()
             }, -1, dp(48))
         }
         setContentView(ScrollView(this).apply { addView(page) })
+        floatBack()
         show((prefs.getString("guide-$from", templates[from]).orEmpty()).lines().filter { it.isNotBlank() })
     }
 }

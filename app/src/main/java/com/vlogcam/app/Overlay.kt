@@ -8,14 +8,14 @@ import android.text.*
 val inks = listOf("White" to Color.WHITE, "Black" to Color.BLACK, "Sand" to 0xFFE8DCC4.toInt(), "Grey" to 0xFFB8B8B8.toInt())
 
 /** Title bar at the top and "Follow @handle" at the bottom, on a see-through picture. */
-fun Context.overlay(p: SharedPreferences, w: Int, h: Int): Bitmap {
+fun Context.overlay(p: SharedPreferences, w: Int, h: Int, words: String? = null): Bitmap {
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(bmp); val unit = minOf(w, h)
     fun text(s: String, size: Float, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).let {
         it.textSize = size; it.color = color; it.typeface = font(); it.setShadowLayer(size * .15f, 0f, 2f, 0x66000000)
         StaticLayout.Builder.obtain(s, 0, s.length, it, (w * .9f).toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
     }
     fun draw(l: StaticLayout, y: Float) { c.save(); c.translate(w * .05f, y); l.draw(c); c.restore() }
-    val title = p.getString("title", "")!!.trim()
+    val title = (words ?: p.getString("title", "")!!).trim()
     if (title.isNotEmpty()) {
         val l = text(title, unit * .048f, inks[p.getInt("ink", 0)].second)
         val bar = inks[p.getInt("bar", 1)].second
