@@ -92,7 +92,7 @@ open class CameraActivity : Screen() {
         val script = intent.getStringExtra("script").orEmpty()
         prompter = ScrollView(this).apply {
             setBackgroundColor(glass); visibility = if (script.isBlank()) View.GONE else View.VISIBLE
-            addView(label(script, 22f, white).apply { setPadding(dp(16), dp(8), dp(16), dp(80)) })
+            addView(label(script, 22f, white).apply { setPadding(dp(16), dp(8), dp(16), dp(80)); setOnClickListener { screenTap() } })
         }
         mic = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         fun btn(s: String, f: () -> Unit) = pill(s, glass, white, f)
@@ -131,18 +131,19 @@ open class CameraActivity : Screen() {
         }
         val view = FrameLayout(this).apply {
             addView(preview, -1, -1); addView(grid, -1, -1)
-            addView(ImageView(context).apply { setImageBitmap(overlay(prefs, if (wide) 1920 else 1080, if (wide) 1080 else 1920, words)) }, -1, -1)
+            addView(ImageView(context).apply { setImageBitmap(overlay(prefs, if (wide) 1920 else 1080, if (wide) 1080 else 1920, words, footer = false)) }, -1, -1)
             addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(20); bottomMargin = dp(20) })
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(progress, FrameLayout.LayoutParams(-1, dp(6), Gravity.TOP))
         }
-        setContentView(FrameLayout(this).apply {
+        val screen = FrameLayout(this).apply {
             setBackgroundColor(0xFF1C1F22.toInt())
             addView(view, FrameLayout.LayoutParams(-1, -1).apply { topMargin = top })
             addView(head, FrameLayout.LayoutParams(-1, top, Gravity.TOP))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        })
+        }
+        setContentView(screen)
         progress.progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
             android.graphics.drawable.ColorDrawable(0x55FFFFFF),
             android.graphics.drawable.ClipDrawable(android.graphics.drawable.ColorDrawable(yellow), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)
@@ -160,8 +161,8 @@ open class CameraActivity : Screen() {
             }
         })
         next.isClickable = false; next.isFocusable = false
-        // one tap pauses or resumes, two taps flip the camera; only the Record button starts
-        preview.onTaps({ _, _ -> if (recording != null) togglePause() }) { flipCamera() }
+        // one tap pauses, resumes or starts the next shot; two taps flip the camera. The first shot needs Record.
+        for (area in listOf(preview, screen)) area.onTaps({ _, _ -> screenTap() }) { flipCamera() }
         if (!quick) prefs.edit().putBoolean("open", true).apply()
         refresh()
         val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
@@ -169,6 +170,32 @@ open class CameraActivity : Screen() {
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    private fun screenTap() {
+        if (count > 0) cancelCount()
+        else if (recording != null) togglePause()
+        else if (record.isEnabled && nextShotReady()) tapRecord()
+    }
+
+    /** True between guided shots: something is filmed and there are shots still to do. */
+    private fun nextShotReady() = shots.isNotEmpty() && clips().isNotEmpty() && shot() < shots.size
+
+    /** Blinks a message in the middle of the screen for a moment. */
+    private fun flash(message: String) {
+        next.visibility = View.GONE
+        big.textSize = 34f; big.gravity = Gravity.CENTER; big.text = message
+        big.startAnimation(android.view.animation.AlphaAnimation(.15f, 1f).apply {
+            duration = 250; repeatMode = android.view.animation.Animation.REVERSE; repeatCount = 4
+        })
+        ui.postDelayed(endFlash, 1600)
+    }
+
+    private val endFlash = Runnable { if (recording == null && count == 0) refresh() }
+
+    private fun stopFlash() {
+        ui.removeCallbacks(endFlash); big.clearAnimation(); big.textSize = 56f
+        if (count == 0) big.text = ""
+    }
 
     private fun flipCamera() { if (::video.isInitialized) { front = !front; bind() } }
 
@@ -230,10 +257,12 @@ open class CameraActivity : Screen() {
     }
 
     private fun refresh() {
+        stopFlash()
         val n = shot()
         guide.move = shots.getOrNull(n)?.let { move(it) }
         status.text = info(head(), timing(n, timeLeft(), 0L))
-        next.visibility = View.GONE
+        next.text = "Tap anywhere to record shot ${n + 1}"
+        next.visibility = if (recording == null && count == 0 && nextShotReady()) View.VISIBLE else View.GONE
         buttons()
     }
 
@@ -302,7 +331,7 @@ open class CameraActivity : Screen() {
     /** Every shot starts after the chosen countdown. Tapping again cancels it. */
     private fun tapRecord() {
         if (count > 0) { cancelCount(); return }
-        next.visibility = View.GONE
+        stopFlash(); next.visibility = View.GONE
         val wait = listOf(0, 3, 5, 10)[prefs.getInt("countdown", 1)]
         if (recording != null || wait == 0) { toggleRecord(); return }
         count = wait; big.text = count.toString(); buttons()
@@ -346,8 +375,15 @@ open class CameraActivity : Screen() {
                     // last shot (or a timed free take) finished: save by itself and go back
                     val complete = !interrupted && file.exists() && (if (shots.isEmpty()) total > 0 && clips().sumOf { length(it) } >= total - 500 else shot() >= shots.size)
                     if (wipe) deleteAll()
-                    else if (saveAfter || (complete && !discard)) { join(); finish() }
-                    else refresh()
+                    else if (saveAfter) { join(); finish() }
+                    else if (complete && !discard) {
+                        // show the message before going back
+                        join(); record.isEnabled = false; flash("\u2713 All shots done")
+                        ui.removeCallbacks(endFlash); ui.postDelayed({ finish() }, 1600)
+                    } else {
+                        refresh()
+                        if (!discard && !interrupted && file.exists() && shots.isNotEmpty()) flash("\u2713 Shot ${n + 1} done")
+                    }
                 }
             }
         buttons()
