@@ -91,7 +91,7 @@ class EditActivity : Screen() {
             fun choose(key: String, name: String, names: List<String>, def: Int = 0) =
                 put(drop(name, names, prefs.getInt(key, def)) { prefs.edit().putInt(key, it).apply() })
             heading("1. Text on the video")
-            put(field("text-$which", "Type your text"), 0)
+            put(field("text-$which", "Type your text").clearable(), 0)
             when (which) {
                 "many" -> {
                     heading("2. Choose the style")
@@ -108,7 +108,7 @@ class EditActivity : Screen() {
                     heading("3. Pick what to react to")
                     put(pill("Pick a video", ink, bg) { react.launch("video/*") })
                     val link = field("reactUrl", "Or paste a YouTube or web link")
-                    put(link)
+                    put(link.clearable())
                     put(pill("React to this link", card, ink) {
                         val url = link.text.toString().trim()
                         if (url.startsWith("https://")) startActivity(Intent(context, LinkReactionActivity::class.java).putExtra("url", url).putExtra("cfg", reactCfg()))

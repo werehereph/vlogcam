@@ -63,3 +63,25 @@ fun Activity.floatBack() {
         setMargins(0, dp(10), dp(12), 0)
     })
 }
+
+/** A text box with an X at its top right to empty it, and a list of past entries if given. */
+fun EditText.clearable(past: (() -> List<String>)? = null): FrameLayout {
+    val edit = this
+    val box = FrameLayout(context)
+    setPadding(context.dp(14), context.dp(12), context.dp(if (past == null) 48 else 90), context.dp(12))
+    box.addView(edit, FrameLayout.LayoutParams(-1, -2))
+    fun icon(sign: String, help: String, right: Int, tap: () -> Unit) = box.addView(TextView(context).apply {
+        text = sign; textSize = 16f; gravity = Gravity.CENTER; contentDescription = help
+        setTextColor(context.getColor(R.color.ink)); setOnClickListener { tap() }
+    }, FrameLayout.LayoutParams(context.dp(42), context.dp(46), Gravity.TOP or Gravity.END).apply { marginEnd = context.dp(right) })
+    icon("\u2715", "Delete text", 0) { edit.setText(""); edit.requestFocus() }
+    if (past != null) icon("\u25BE", "Past handles", 42) {
+        val list = past()
+        if (list.isEmpty()) Toast.makeText(context, "No past handles yet", Toast.LENGTH_SHORT).show()
+        else PopupMenu(context, box).apply {
+            list.forEach { menu.add(it) }
+            setOnMenuItemClickListener { edit.setText(it.title); true }
+        }.show()
+    }
+    return box
+}

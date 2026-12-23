@@ -9,6 +9,12 @@ val templates = linkedMapOf(
     "Travel" to "Where you are|wide\nLandmark or sign|tilt\nThe scenery|pan\nA local detail|closer\nYour reaction|hold\nLast look|wide",
     "Food" to "The place|wide\nThe sign|tilt\nThe table|pan\nClose-up of the food|closer\nFirst bite|hold\nVerdict|hold",
     "Tutorial" to "What you will make|hold\nWhat you need|pan\nThe key step|closer\nThe result|tilt\nGoodbye|hold",
+    "Park" to "The park entrance|wide\nTrees and paths|pan\nFlowers or a detail|closer\nSomething tall|tilt\nPeople having fun|hold\nLast look|wide",
+    "Restaurant" to "Outside the place|wide\nThe sign or name|tilt\nInside the room|pan\nYour food|closer\nFirst bite|hold\nYour verdict|hold",
+    "Hotel" to "Hotel from outside|wide\nThe lobby|pan\nOpening your door|hold\nThe whole room|pan\nBathroom details|closer\nView from the window|wide",
+    "House tour" to "Front of the house|wide\nFront door|closer\nLiving room|pan\nKitchen|pan\nBedroom|pan\nFavorite corner|closer\nSay goodbye|hold",
+    "Beach" to "First view of the sea|wide\nWaves|hold\nAlong the shore|pan\nSand or shells|closer\nYou enjoying it|hold\nSunset or goodbye|wide",
+    "Shopping" to "The store or market|wide\nAisles and stalls|pan\nSomething you like|closer\nTrying it on|hold\nWhat you bought|closer",
     "Free" to "")
 
 class VlogPage : Screen() {
@@ -35,8 +41,8 @@ class VlogPage : Screen() {
             put(drop("Theme or your own guide", all, all.indexOf(name())) { if (all[it] != name()) { prefs.edit().putString("name", all[it]).apply(); build() } })
             put(pill("Make or change a shot list", card, ink) { startActivity(Intent(context, ShotStudioActivity::class.java).putExtra("name", name())) })
             heading("2. Add words")
-            put(field("title", "Text shown on the video"))
-            put(field("script-" + name(), "Script to read while filming", 3))
+            put(field("title", "Text shown on the video").clearable())
+            put(field("script-" + name(), "Script to read while filming", 3).clearable())
             heading("3. Choose the video")
             choose("layout", "Shape", formats)
             choose("length", "Video length", listOf("No limit", "15 s", "30 s", "1 min", "3 min"))

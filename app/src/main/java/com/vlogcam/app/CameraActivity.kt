@@ -122,15 +122,13 @@ open class CameraActivity : Screen() {
         record = pill("Record", white, Color.BLACK) { tapRecord() }.apply { isEnabled = false }
         idle += listOf(undo, flip)
         status.maxLines = 2; status.setPadding(dp(14), dp(6), dp(14), dp(6))
-        status.background = android.graphics.drawable.GradientDrawable().apply { setColor(glass); cornerRadius = dp(14).toFloat() }
+        
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(0xFFFFC83D.toInt()) }
         micName = label("Mic level", 10f, white).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, 0); visibility = View.INVISIBLE }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(prompter, -1, dp(if (wide) 70 else 130))
             addView(adjust)
-            addView(status, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), 0, dp(12), 0) })
-            addView(progress, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), 0, dp(16), 0) })
             addView(micName); addView(mic, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(80), 0, dp(80), 0) })
             adjustPanel = adjust
             fun onOff(title: String, v: View) = drop(title, listOf("On", "Off"), if (v.visibility == View.VISIBLE) 0 else 1, white, glass) { v.visibility = if (it == 0) View.VISIBLE else View.GONE }
@@ -147,14 +145,24 @@ open class CameraActivity : Screen() {
         }
         next = pill("", glass, white) { tapRecord() }.apply { visibility = View.GONE; setPadding(dp(20), dp(10), dp(20), dp(10)) }
         big = label("", 56f, white, true).apply { setShadowLayer(24f, 0f, 4f, Color.BLACK) }
-        setContentView(FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+        val top = dp(if (wide) 70 else 96)
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; setPadding(dp(14), 0, dp(14), 0)
+            addView(status, -1, -2); addView(progress, -1, -2)
+        }
+        val view = FrameLayout(this).apply {
             addView(preview, -1, -1); addView(grid, -1, -1)
             addView(ImageView(context).apply { setImageBitmap(overlay(prefs, if (wide) 1920 else 1080, if (wide) 1080 else 1920)) }, -1, -1)
-            addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(if (wide) 60 else 130); bottomMargin = dp(if (wide) 160 else 280) })
+            addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(20); bottomMargin = dp(if (wide) 100 else 170) })
             addView(ring, dp(64), dp(64))
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        next.translationY = dp(64).toFloat()
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(view, FrameLayout.LayoutParams(-1, -1).apply { topMargin = top })
+            addView(head, FrameLayout.LayoutParams(-1, top, Gravity.TOP))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         })
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -166,7 +174,8 @@ open class CameraActivity : Screen() {
         preview.onTaps({ x, y ->
             focus(x, y)
             if (adjust.visibility == View.VISIBLE) adjust.visibility = View.GONE
-            else if (recording == null && !busy && record.isEnabled && (shots.isEmpty() || shot() < shots.size)) tapRecord()
+            else if (recording != null) togglePause()
+            else if (!busy && record.isEnabled && (shots.isEmpty() || shot() < shots.size)) tapRecord()
         }) { if (recording == null && !busy && count == 0) { front = !front; bind() } }
         prefs.edit().putBoolean("open", true).apply()
         refresh()
@@ -190,26 +199,45 @@ open class CameraActivity : Screen() {
         catch (e: Exception) { 0L } finally { r.release() }
     }
 
-    /** Time left for the current shot: its own seconds, or an equal share of the video length. */
+    private val total by lazy { listOf(0, 15, 30, 60, 180)[prefs.getInt("length", 0)] * 1000L }
+
+    /** Milliseconds for each shot: its own seconds or a usual time for the camera move, stretched to the video length. */
+    private val plan by lazy {
+        val weights = shots.map { line ->
+            (field(line, 3).toLongOrNull()?.takeIf { it > 0 } ?: when (move(line)) {
+                Move.PAN, Move.PAN_BACK -> 6L; Move.TILT, Move.TILT_UP, Move.HOLD -> 5L; else -> 4L
+            }) * 1000
+        }
+        if (total > 0) weights.map { maxOf(it * total / weights.sum(), 2000L) } else weights
+    }
+
     private fun timeLeft(): Long {
-        val total = listOf(0, 15, 30, 60, 180)[prefs.getInt("length", 0)] * 1000L
         val n = shot()
         if (shots.isNotEmpty() && n >= shots.size) return 0L
-        val own = shots.getOrNull(n)?.let { field(it, 3).toLongOrNull() } ?: 0L
-        val target = if (own > 0) own * 1000 else if (total > 0 && shots.isNotEmpty()) maxOf(total / shots.size, 2000L) else total
+        val target = if (shots.isEmpty()) total else plan[n]
         if (target == 0L) return 0L
         val used = clips().filter { shots.isEmpty() || it.name.substringBefore('-').toInt() == n }.sumOf { length(it) }
         return maxOf(target - used, 1000L)
     }
 
+    private fun clock(ms: Long) = "%d:%02d".format((ms + 999) / 60000, (ms + 999) / 1000 % 60)
+
+    /** Moves the bar along the whole video and returns the time text. */
+    private fun timing(n: Int, left: Long, ms: Long): String {
+        val all = if (shots.isEmpty()) total else plan.sum()
+        if (all == 0L) { progress.progress = (ms % 60000 * 1000 / 60000).toInt(); return "Time ${clock(ms)}" }
+        val end = if (shots.isEmpty()) total else plan.take(n + 1).sum()
+        val done = if (n >= shots.size && shots.isNotEmpty()) all else (end - left + ms).coerceIn(0L, all)
+        progress.progress = (done * 1000 / all).toInt()
+        return if (shots.isEmpty()) "Time left ${clock(all - done)}" else "Shot ${clock(maxOf(left - ms, 0L))}, Total ${clock(all - done)}"
+    }
+
     private fun refresh() {
         val n = shot()
         guide.move = shots.getOrNull(n)?.let { move(it) }
-        val left = timeLeft()
-        status.text = info(head(), if (left > 0) "Time ${left / 1000} s" else "Time --")
-        progress.progress = if (shots.isEmpty()) 0 else minOf(n, shots.size) * 1000 / shots.size
-        next.text = "Tap anywhere to record\nShot ${n + 1} of ${shots.size}"
-        next.visibility = if (recording == null && count == 0 && clips().isNotEmpty() && n < shots.size) View.VISIBLE else View.GONE
+        status.text = info(head(), timing(n, timeLeft(), 0L))
+        next.text = "Tap to record"
+        next.visibility = if (recording == null && count == 0 && (shots.isEmpty() || n < shots.size)) View.VISIBLE else View.GONE
     }
 
     /** A clip cut off by leaving the app ends in "p", so filming carries on with the same shot. */
@@ -236,6 +264,7 @@ open class CameraActivity : Screen() {
         paused = !paused
         if (paused) { r.pause(); ui.removeCallbacks(scroll) } else { r.resume(); ui.post(scroll) }
         pause.text = if (paused) "Resume" else "Pause"
+        next.text = "Tap to resume"; next.visibility = if (paused) View.VISIBLE else View.GONE
     }
 
     override fun onStop() {
@@ -309,9 +338,8 @@ open class CameraActivity : Screen() {
                     val ms = e.recordingStats.recordedDurationNanos / 1_000_000
                     val s = if (limit > 0) maxOf(limit - ms + 999, 0L) / 1000 else ms / 1000
                     if (limit > 0 && ms >= limit) recording?.stop()
-                    status.text = info(title, "%s %d:%02d".format(if (paused) "Paused" else if (limit > 0) "Time left" else "Time", s / 60, s % 60))
-                    val part = if (limit > 0) minOf(ms.toFloat() / limit, 1f) else 0f
-                    progress.progress = (if (shots.isEmpty()) part * 1000 else (n + part) * 1000 / shots.size).toInt()
+                    val time = timing(n, limit, ms)
+                    status.text = info(title, if (paused) "Paused, $time" else time)
                 }
                 if (e is VideoRecordEvent.Finalize) {
                     ui.removeCallbacks(scroll); recording = null; mic.progress = 0; micName.visibility = View.INVISIBLE

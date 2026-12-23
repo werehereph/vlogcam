@@ -44,7 +44,7 @@ class ShotStudioActivity : Screen() {
                 put(pick("Camera move", moves.map { it.label }, moves.indexOfFirst { it.name.equals(p.getOrElse(1) { "" }, true) }) { way = it })
                 put(pick("Length", shotSeconds.map { if (it == 0) "Auto time" else "$it seconds" }, shotSeconds.indexOf(p.getOrElse(3) { "0" }.toIntOrNull() ?: 0)) { time = it })
                 val text = EditText(this).apply { hint = "Describe what to film or say"; typeface = font(); textSize = 15f; setText(p[0]) }
-                put(text)
+                put(text.clearable())
                 rows += Row(type, way, time, text)
                 list.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
                 put(LinearLayout(this).apply {
@@ -55,7 +55,7 @@ class ShotStudioActivity : Screen() {
         }
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(52), dp(20), dp(32))
-            addView(label("Shot Studio", 26f, ink, true)); addView(name); addView(list)
+            addView(label("Shot Studio", 26f, ink, true)); addView(name.clearable()); addView(list)
             addView(pill("Add shot", card, ink) { show(lines() + "|HOLD|Wide shot|0") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(20); bottomMargin = dp(10) })
             addView(pill("Save and use", ink, bg) {
                 val n = name.text.toString().replace('/', ' ').trim().let { if (it.isEmpty() || it in templates) "My guide $it".trim() else it }
