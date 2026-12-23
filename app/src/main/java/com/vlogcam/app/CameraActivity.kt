@@ -56,6 +56,8 @@ open class CameraActivity : Screen() {
     private var count = 0
     private lateinit var big: TextView
     private lateinit var next: Button
+    private lateinit var progress: ProgressBar
+    private lateinit var micName: TextView
     private val idle = mutableListOf<Button>()
     private val ui = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("vlog", MODE_PRIVATE) }
@@ -117,25 +119,30 @@ open class CameraActivity : Screen() {
         }
         val flip = btn("Flip") { front = !front; bind() }
         val undo = btn("Retake") { clips().lastOrNull()?.delete(); refresh() }
-        val done = btn("Save") { join() }
         record = pill("Record", white, Color.BLACK) { tapRecord() }.apply { isEnabled = false }
-        idle += listOf(undo, done)
+        idle += listOf(undo, flip)
+        status.maxLines = 2; status.setPadding(dp(14), dp(6), dp(14), dp(6))
+        status.background = android.graphics.drawable.GradientDrawable().apply { setColor(glass); cornerRadius = dp(14).toFloat() }
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(0xFFFFC83D.toInt()) }
+        micName = label("Mic level", 10f, white).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, 0); visibility = View.INVISIBLE }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(prompter, -1, dp(if (wide) 70 else 130))
-            addView(adjust); addView(mic)
+            addView(adjust)
+            addView(status, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), 0, dp(12), 0) })
+            addView(progress, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), 0, dp(16), 0) })
+            addView(micName); addView(mic, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(80), 0, dp(80), 0) })
             adjustPanel = adjust
             fun onOff(title: String, v: View) = drop(title, listOf("On", "Off"), if (v.visibility == View.VISIBLE) 0 else 1, white, glass) { v.visibility = if (it == 0) View.VISIBLE else View.GONE }
             adjust.addView(row(onOff("Script", prompter), onOff("Guide", guide), onOff("Grid", grid)).apply { getChildAt(0).layoutParams.height = -2; getChildAt(1).layoutParams.height = -2; getChildAt(2).layoutParams.height = -2 })
             adjust.addView(drop("Teleprompter speed", listOf("Slow", "Medium", "Fast"), 0, white, glass) { speed = it + 1 })
-            adjust.addView(flip)
             pause = btn("Pause") { togglePause() }.apply { visibility = View.GONE }
             val more = btn("More") { toggle(adjust); if (wide && adjust.visibility == View.VISIBLE) prompter.visibility = View.GONE }
             idle += more
             addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(12))
-                for (b in listOf(undo, pause, record, done, more))
-                    addView(b, LinearLayout.LayoutParams(-2, dp(40)).apply { setMargins(dp(5), 0, dp(5), 0) })
+                gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(24)); clipToPadding = false
+                for (b in listOf(undo, pause, record, flip, more))
+                    addView(b.apply { elevation = dp(8).toFloat() }, LinearLayout.LayoutParams(-2, dp(if (b === record) 56 else 44)).apply { setMargins(dp(5), 0, dp(5), 0) })
             })
         }
         next = pill("", glass, white) { tapRecord() }.apply { visibility = View.GONE; setPadding(dp(20), dp(10), dp(20), dp(10)) }
@@ -144,14 +151,10 @@ open class CameraActivity : Screen() {
             setBackgroundColor(Color.BLACK)
             addView(preview, -1, -1); addView(grid, -1, -1)
             addView(ImageView(context).apply { setImageBitmap(overlay(prefs, if (wide) 1920 else 1080, if (wide) 1080 else 1920)) }, -1, -1)
-            addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(if (wide) 60 else 130); bottomMargin = dp(if (wide) 140 else 250) })
+            addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(if (wide) 60 else 130); bottomMargin = dp(if (wide) 160 else 280) })
             addView(ring, dp(64), dp(64))
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(status, -1, -2)
-            }, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         })
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -159,7 +162,12 @@ open class CameraActivity : Screen() {
                 if (count > 0) cancelCount() else if (recording == null && !busy) { prefs.edit().putBoolean("open", false).apply(); finish() } else Toast.makeText(this@CameraActivity, "Please wait or stop recording first", Toast.LENGTH_SHORT).show()
             }
         })
-        preview.onTaps({ x, y -> focus(x, y) }) { if (recording == null && !busy && count == 0) { front = !front; bind() } }
+        next.isClickable = false; next.isFocusable = false
+        preview.onTaps({ x, y ->
+            focus(x, y)
+            if (adjust.visibility == View.VISIBLE) adjust.visibility = View.GONE
+            else if (recording == null && !busy && record.isEnabled && (shots.isEmpty() || shot() < shots.size)) tapRecord()
+        }) { if (recording == null && !busy && count == 0) { front = !front; bind() } }
         prefs.edit().putBoolean("open", true).apply()
         refresh()
         val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
@@ -198,8 +206,9 @@ open class CameraActivity : Screen() {
         val n = shot()
         guide.move = shots.getOrNull(n)?.let { move(it) }
         val left = timeLeft()
-        status.text = shotName() + if (left > 0) "\nTime: ${left / 1000} s" else ""
-        next.text = "Tap to record next\nShot ${n + 1} of ${shots.size}"
+        status.text = info(head(), if (left > 0) "Time ${left / 1000} s" else "Time --")
+        progress.progress = if (shots.isEmpty()) 0 else minOf(n, shots.size) * 1000 / shots.size
+        next.text = "Tap anywhere to record\nShot ${n + 1} of ${shots.size}"
         next.visibility = if (recording == null && count == 0 && clips().isNotEmpty() && n < shots.size) View.VISIBLE else View.GONE
     }
 
@@ -210,14 +219,17 @@ open class CameraActivity : Screen() {
         return if (last.endsWith("p.mp4")) n else n + 1
     }
 
-    /** One short instruction per line. */
-    private fun shotName(): String {
+    /** Line one: which shot. */
+    private fun head(): String {
         val n = shot()
         if (shots.isEmpty()) return "Free filming"
         if (n >= shots.size) return "All shots done"
-        val kind = field(shots[n], 2)
-        return "Shot ${n + 1} of ${shots.size}: ${field(shots[n], 0)}\nShot: " + (if (kind.isEmpty()) "" else "$kind, ") + move(shots[n]).label
+        val what = field(shots[n], 0).let { if (it.length > 22) it.take(21) + "\u2026" else it }
+        return "${n + 1}/${shots.size} $what | ${field(shots[n], 2).ifEmpty { move(shots[n]).label }}"
     }
+
+    /** Never more than two lines: the shot, then time and free storage. */
+    private fun info(first: String, time: String) = "$first\n$time | %.1f GB free".format(filesDir.usableSpace / 1e9)
 
     private fun togglePause() {
         val r = recording ?: return
@@ -281,7 +293,9 @@ open class CameraActivity : Screen() {
         val file = File(dir, "%03d-%d-%s.mp4".format(java.util.Locale.US, shot(), System.currentTimeMillis(), if (front) "f" else "b"))
         next.visibility = View.GONE
         interrupted = false; paused = false; pause.text = "Pause"; pause.visibility = View.VISIBLE
-        val title = shotName()
+        val title = head()
+        val n = shot()
+        micName.visibility = View.VISIBLE
         limit = timeLeft()
         idle.forEach { it.visibility = View.GONE }
         adjustPanel?.visibility = View.GONE
@@ -295,10 +309,12 @@ open class CameraActivity : Screen() {
                     val ms = e.recordingStats.recordedDurationNanos / 1_000_000
                     val s = if (limit > 0) maxOf(limit - ms + 999, 0L) / 1000 else ms / 1000
                     if (limit > 0 && ms >= limit) recording?.stop()
-                    status.text = "%s %d:%02d\n%s".format(if (paused) "Paused" else if (limit > 0) "Rec, time left" else "Rec", s / 60, s % 60, title)
+                    status.text = info(title, "%s %d:%02d".format(if (paused) "Paused" else if (limit > 0) "Time left" else "Time", s / 60, s % 60))
+                    val part = if (limit > 0) minOf(ms.toFloat() / limit, 1f) else 0f
+                    progress.progress = (if (shots.isEmpty()) part * 1000 else (n + part) * 1000 / shots.size).toInt()
                 }
                 if (e is VideoRecordEvent.Finalize) {
-                    ui.removeCallbacks(scroll); recording = null; mic.progress = 0
+                    ui.removeCallbacks(scroll); recording = null; mic.progress = 0; micName.visibility = View.INVISIBLE
                     pause.visibility = View.GONE
                     if (file.length() == 0L) file.delete()
                     else if (interrupted) file.renameTo(File(dir, file.name.replace(".mp4", "p.mp4")))
