@@ -35,7 +35,6 @@ fun Context.drop(title: String, names: List<String>, at: Int, ink: Int = getColo
         gravity = android.view.Gravity.CENTER_VERTICAL
         background = GradientDrawable().apply { setColor(card); cornerRadius = dp(12).toFloat() }
         addView(spin, LinearLayout.LayoutParams(0, dp(48), 1f))
-        addView(label("\u25BE", 16f, ink).apply { setPadding(0, 0, dp(14), 0) })
     }, LinearLayout.LayoutParams(-1, -2))
     (spin.layoutParams as LinearLayout.LayoutParams).marginStart = dp(4)
 }

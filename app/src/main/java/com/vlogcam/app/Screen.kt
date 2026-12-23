@@ -25,7 +25,7 @@ abstract class Screen : ComponentActivity() {
     fun page(title: String, help: String, back: Boolean = true, build: LinearLayout.() -> Unit) {
         val ink = getColor(R.color.ink)
         val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(100))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(52), dp(20), dp(32))
             addView(label(title, 28f, ink, true)); addView(label(help, 14f, ink))
             build()
         }
@@ -52,14 +52,14 @@ fun Context.field(key: String, tip: String, lines: Int = 1) = EditText(this).app
     })
 }
 
-fun Activity.floatBack(top: Boolean = false) {
+fun Activity.floatBack() {
     val b = TextView(this).apply {
-        text = "\u2039  Back"; textSize = 15f; typeface = font(); gravity = Gravity.CENTER
-        setTextColor(android.graphics.Color.WHITE); setPadding(dp(20), 0, dp(22), 0); elevation = dp(8).toFloat()
-        background = GradientDrawable().apply { setColor(0xE6202224.toInt()); cornerRadius = dp(28).toFloat() }
+        text = "\u2039  Back"; textSize = 12f; typeface = font(); gravity = Gravity.CENTER
+        setTextColor(android.graphics.Color.WHITE); setPadding(dp(12), 0, dp(14), 0); elevation = dp(8).toFloat()
+        background = GradientDrawable().apply { setColor(0xE6202224.toInt()); cornerRadius = dp(16).toFloat() }
         setOnClickListener { (this@floatBack as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
     }
-    addContentView(b, FrameLayout.LayoutParams(-2, dp(48), Gravity.START or (if (top) Gravity.TOP else Gravity.BOTTOM)).apply {
-        setMargins(dp(16), dp(36), dp(16), dp(24))
+    addContentView(b, FrameLayout.LayoutParams(-2, dp(32), Gravity.END or Gravity.TOP).apply {
+        setMargins(0, dp(10), dp(12), 0)
     })
 }

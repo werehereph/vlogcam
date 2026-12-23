@@ -90,13 +90,13 @@ class EditActivity : Screen() {
         page(title, "Type your text, then pick your video. Your handle is added for you.") {
             fun choose(key: String, name: String, names: List<String>, def: Int = 0) =
                 put(drop(name, names, prefs.getInt(key, def)) { prefs.edit().putInt(key, it).apply() })
-            heading("1. Text on the video (optional)")
+            heading("1. Text on the video")
             put(field("text-$which", "Type your text"), 0)
             when (which) {
                 "many" -> {
                     heading("2. Choose the style")
                     choose("style", "Clip style", listOf("Classic", "Alternate", "Build up", "Burst", "Full"))
-                    choose("editLength", "Length (Full keeps everything)", listOf("15 seconds", "30 seconds", "60 seconds"), 1)
+                    choose("editLength", "Length", listOf("15 seconds", "30 seconds", "60 seconds"), 1)
                     choose("editShape", "Video shape", listOf("Portrait", "Landscape"))
                     heading("3. Pick your clips")
                     put(pill("Pick 4 to 10 videos", ink, bg) { many.launch("video/*") })

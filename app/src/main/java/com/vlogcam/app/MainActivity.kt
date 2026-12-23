@@ -10,7 +10,7 @@ class MainActivity : Screen() {
         val ink = getColor(R.color.ink); val card = getColor(R.color.card)
         page("Vlog Cam Studio", "What would you like to do?", back = false) {
             heading("Your handle")
-            put(field("handle", "@yourname (shown on every video)"), 0)
+            put(field("handle", "@yourname"), 0)
             heading("Start here")
             fun menu(title: String, help: String, to: Class<*>, key: String = "") = put(pill("$title\n$help", card, ink) {
                 startActivity(Intent(context, to).putExtra("page", key).putExtra("name", getSharedPreferences("vlog", MODE_PRIVATE).getString("name", "Daily life")))

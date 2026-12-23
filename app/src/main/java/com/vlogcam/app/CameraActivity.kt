@@ -55,6 +55,7 @@ open class CameraActivity : Screen() {
     private var speed = 1
     private var count = 0
     private lateinit var big: TextView
+    private lateinit var next: Button
     private val idle = mutableListOf<Button>()
     private val ui = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("vlog", MODE_PRIVATE) }
@@ -88,7 +89,7 @@ open class CameraActivity : Screen() {
             background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(dp(2), white) }
             visibility = View.GONE
         }
-        status = label("", 15f, white).apply { gravity = Gravity.CENTER; setBackgroundColor(glass) }
+        status = label("", 13f, white).apply { gravity = Gravity.CENTER; setBackgroundColor(glass) }
         val script = intent.getStringExtra("script").orEmpty()
         prompter = ScrollView(this).apply {
             setBackgroundColor(glass); visibility = if (script.isBlank()) View.GONE else View.VISIBLE
@@ -137,7 +138,8 @@ open class CameraActivity : Screen() {
                     addView(b, LinearLayout.LayoutParams(-2, dp(40)).apply { setMargins(dp(5), 0, dp(5), 0) })
             })
         }
-        big = label("", 120f, white, true).apply { setShadowLayer(24f, 0f, 4f, Color.BLACK) }
+        next = pill("", glass, white) { tapRecord() }.apply { visibility = View.GONE; setPadding(dp(20), dp(10), dp(20), dp(10)) }
+        big = label("", 56f, white, true).apply { setShadowLayer(24f, 0f, 4f, Color.BLACK) }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(preview, -1, -1); addView(grid, -1, -1)
@@ -145,14 +147,13 @@ open class CameraActivity : Screen() {
             addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(if (wide) 60 else 130); bottomMargin = dp(if (wide) 140 else 250) })
             addView(ring, dp(64), dp(64))
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(status, -1, -2)
             }, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         })
-        status.setPadding(dp(104), dp(36), dp(16), dp(8))
-        floatBack(top = true)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (count > 0) cancelCount() else if (recording == null && !busy) { prefs.edit().putBoolean("open", false).apply(); finish() } else Toast.makeText(this@CameraActivity, "Please wait or stop recording first", Toast.LENGTH_SHORT).show()
@@ -194,8 +195,12 @@ open class CameraActivity : Screen() {
     }
 
     private fun refresh() {
-        guide.move = shots.getOrNull(shot())?.let { move(it) }
-        status.text = shotName() + timeLeft().let { if (it > 0) " (${it / 1000} s)" else "" } + "\n${clips().size} clips, %.1f GB free".format(filesDir.usableSpace / 1e9)
+        val n = shot()
+        guide.move = shots.getOrNull(n)?.let { move(it) }
+        val left = timeLeft()
+        status.text = shotName() + if (left > 0) "\nTime: ${left / 1000} s" else ""
+        next.text = "Tap to record next\nShot ${n + 1} of ${shots.size}"
+        next.visibility = if (recording == null && count == 0 && clips().isNotEmpty() && n < shots.size) View.VISIBLE else View.GONE
     }
 
     /** A clip cut off by leaving the app ends in "p", so filming carries on with the same shot. */
@@ -205,7 +210,14 @@ open class CameraActivity : Screen() {
         return if (last.endsWith("p.mp4")) n else n + 1
     }
 
-    private fun shotName() = shot().let { if (it < shots.size) "Shot ${it + 1} of ${shots.size}: ${field(shots[it], 0)}\n${field(shots[it], 2).ifEmpty { "Shot" }}, ${move(shots[it]).label}" else if (shots.isEmpty()) "Free filming" else "All shots done. Tap Save" }
+    /** One short instruction per line. */
+    private fun shotName(): String {
+        val n = shot()
+        if (shots.isEmpty()) return "Free filming"
+        if (n >= shots.size) return "All shots done"
+        val kind = field(shots[n], 2)
+        return "Shot ${n + 1} of ${shots.size}: ${field(shots[n], 0)}\nShot: " + (if (kind.isEmpty()) "" else "$kind, ") + move(shots[n]).label
+    }
 
     private fun togglePause() {
         val r = recording ?: return
@@ -250,6 +262,7 @@ open class CameraActivity : Screen() {
     /** Every shot starts after the chosen countdown. Tapping again cancels it. */
     private fun tapRecord() {
         if (count > 0) { cancelCount(); return }
+        next.visibility = View.GONE
         val wait = listOf(0, 3, 5, 10)[prefs.getInt("countdown", 1)]
         if (recording != null || wait == 0) { toggleRecord(); return }
         count = wait; big.text = count.toString(); record.text = "Cancel"
@@ -259,13 +272,14 @@ open class CameraActivity : Screen() {
 
     private fun cancelCount() {
         ui.removeCallbacks(countdown); count = 0; big.text = ""; record.text = "Record"
-        idle.forEach { it.visibility = View.VISIBLE }
+        idle.forEach { it.visibility = View.VISIBLE }; refresh()
     }
 
     private fun toggleRecord() {
         recording?.let { it.stop(); return }
         video.targetRotation = preview.display.rotation
         val file = File(dir, "%03d-%d-%s.mp4".format(java.util.Locale.US, shot(), System.currentTimeMillis(), if (front) "f" else "b"))
+        next.visibility = View.GONE
         interrupted = false; paused = false; pause.text = "Pause"; pause.visibility = View.VISIBLE
         val title = shotName()
         limit = timeLeft()
@@ -288,7 +302,9 @@ open class CameraActivity : Screen() {
                     pause.visibility = View.GONE
                     if (file.length() == 0L) file.delete()
                     else if (interrupted) file.renameTo(File(dir, file.name.replace(".mp4", "p.mp4")))
-                    record.text = "Record"; idle.forEach { it.visibility = View.VISIBLE }; refresh()
+                    record.text = "Record"; idle.forEach { it.visibility = View.VISIBLE }
+                    // last shot (or a free take) finished: save by itself and go back
+                    if (!interrupted && file.exists() && (shots.isEmpty() || shot() >= shots.size)) { recording = null; join(); finish() } else refresh()
                 }
             }
     }

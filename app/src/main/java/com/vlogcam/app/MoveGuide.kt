@@ -53,7 +53,7 @@ class MoveGuide(context: Context) : View(context) {
 
         // caption chip
         paint.style = Paint.Style.FILL; paint.clearShadowLayer()
-        paint.typeface = type; paint.textSize = 13 * d; paint.textAlign = Paint.Align.CENTER
+        paint.typeface = type; paint.textSize = 11 * d; paint.textAlign = Paint.Align.CENTER
         val w = paint.measureText(m.label) / 2 + 16 * d
         val top = maxOf(cy - half - 40 * d, 4 * d)
         paint.color = 0x99000000.toInt()
@@ -65,7 +65,7 @@ class MoveGuide(context: Context) : View(context) {
 }
 
 enum class Move(val label: String) {
-    WIDE("Capture a wide view"), PAN("Slowly pan left to right"), PAN_BACK("Slowly pan right to left"),
-    TILT("Tilt from top to bottom"), TILT_UP("Tilt from bottom to top"),
-    CLOSER("Move closer to the subject"), HOLD("Hold the camera still")
+    WIDE("Wide view"), PAN("Pan right"), PAN_BACK("Pan left"),
+    TILT("Tilt down"), TILT_UP("Tilt up"),
+    CLOSER("Move closer"), HOLD("Hold still")
 }

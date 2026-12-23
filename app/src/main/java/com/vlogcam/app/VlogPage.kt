@@ -34,7 +34,7 @@ class VlogPage : Screen() {
             heading("1. Pick what you are filming")
             put(drop("Theme or your own guide", all, all.indexOf(name())) { if (all[it] != name()) { prefs.edit().putString("name", all[it]).apply(); build() } })
             put(pill("Make or change a shot list", card, ink) { startActivity(Intent(context, ShotStudioActivity::class.java).putExtra("name", name())) })
-            heading("2. Add words (optional)")
+            heading("2. Add words")
             put(field("title", "Text shown on the video"))
             put(field("script-" + name(), "Script to read while filming", 3))
             heading("3. Choose the video")

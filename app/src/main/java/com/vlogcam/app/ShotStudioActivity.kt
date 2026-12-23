@@ -54,7 +54,7 @@ class ShotStudioActivity : Screen() {
             }
         }
         val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(100))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(52), dp(20), dp(32))
             addView(label("Shot Studio", 26f, ink, true)); addView(name); addView(list)
             addView(pill("Add shot", card, ink) { show(lines() + "|HOLD|Wide shot|0") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(20); bottomMargin = dp(10) })
             addView(pill("Save and use", ink, bg) {

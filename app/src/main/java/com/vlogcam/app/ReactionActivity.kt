@@ -217,7 +217,6 @@ open class ReactionActivity : ComponentActivity() {
                 if (recorder == null) finish() else Toast.makeText(this@ReactionActivity, "Tap Stop first", Toast.LENGTH_SHORT).show()
             }
         })
-        floatBack(top = true)
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) startCamera() else permissions.launch(needed)
         ui.post(ticker)
