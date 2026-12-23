@@ -37,7 +37,7 @@ class SettingsActivity : Screen() {
                 }, 0)
             }
             heading("Look")
-            choose("theme", "App theme", listOf("Light", "Dark")) { recreate() }
+            choose("theme", "App theme", listOf("Light", "Charcoal"), 1) { recreate() }
             heading("Text on videos")
             choose("ink", "Text color", inks.map { it.first })
             choose("bar", "Bar color", inks.map { it.first }, 1)

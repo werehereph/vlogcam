@@ -11,8 +11,8 @@ fun Context.label(s: String, size: Float, color: Int, bold: Boolean = false) = T
     text = s; textSize = size; setTextColor(color); typeface = font(bold); setPadding(0, dp(8), 0, dp(6))
 }
 fun Context.pill(s: String, fill: Int, ink: Int, click: () -> Unit) = Button(this).apply {
-    text = s; isAllCaps = false; typeface = font(); textSize = 13f; setTextColor(ink); stateListAnimator = null
-    background = GradientDrawable().apply { setColor(fill); cornerRadius = dp(14).toFloat(); if (fill == getColor(R.color.card)) setStroke(dp(1), (getColor(R.color.accent) and 0xFFFFFF) or 0x55000000) }
+    text = s; isAllCaps = false; typeface = font(); textSize = 14f; letterSpacing = 0.02f; setTextColor(ink); stateListAnimator = null
+    background = GradientDrawable().apply { setColor(fill); cornerRadius = dp(6).toFloat(); setStroke(dp(1), (ink and 0xFFFFFF) or 0x33000000) }
     minWidth = 0; minimumWidth = 0; setPadding(dp(14), 0, dp(14), 0); setOnClickListener { click() }
 }
 
@@ -33,7 +33,7 @@ fun Context.drop(title: String, names: List<String>, at: Int, ink: Int = getColo
     }
     addView(LinearLayout(context).apply {
         gravity = android.view.Gravity.CENTER_VERTICAL
-        background = GradientDrawable().apply { setColor(card); cornerRadius = dp(12).toFloat() }
+        background = GradientDrawable().apply { setColor(card); cornerRadius = dp(6).toFloat() }
         addView(spin, LinearLayout.LayoutParams(0, dp(48), 1f))
     }, LinearLayout.LayoutParams(-1, -2))
     (spin.layoutParams as LinearLayout.LayoutParams).marginStart = dp(4)

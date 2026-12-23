@@ -84,7 +84,7 @@ open class CameraActivity : Screen() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val white = Color.WHITE; val glass = 0xC00B2E2C.toInt(); val teal = 0xFF2DD4BF.toInt(); val deep = 0xFF0A1718.toInt()
+        val white = Color.WHITE; val glass = 0xD92D3238.toInt(); val yellow = 0xFFFFC83D.toInt()
         preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
         val grid = ThirdsView(this).apply { visibility = View.GONE }
         guide = MoveGuide(this)
@@ -121,11 +121,11 @@ open class CameraActivity : Screen() {
         val flip = btn("Flip") { front = !front; bind() }
         val undo = btn("Retake") { clips().lastOrNull()?.delete(); refresh() }
         val save = btn("Save") { askSave() }
-        record = pill("Record", teal, deep) { tapRecord() }.apply { isEnabled = false }
+        record = pill("Record", white, Color.BLACK) { tapRecord() }.apply { isEnabled = false }
         idle += listOf(undo, flip, save)
         status.maxLines = 2; status.setPadding(dp(14), dp(6), dp(14), dp(6))
         
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(teal) }
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(yellow) }
         micName = label("Mic level", 10f, white).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, 0); visibility = View.INVISIBLE }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -145,7 +145,7 @@ open class CameraActivity : Screen() {
                     addView(b.apply { elevation = dp(8).toFloat(); setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, dp(if (b === record) 56 else 44), if (b === record) 1.4f else 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
             })
         }
-        next = pill("", glass, white) { tapRecord() }.apply { visibility = View.GONE; setPadding(dp(26), dp(16), dp(26), dp(16)); elevation = dp(10).toFloat(); background = android.graphics.drawable.GradientDrawable().apply { setColor(0xE60A2624.toInt()); cornerRadius = dp(22).toFloat(); setStroke(dp(1), teal) } }
+        next = pill("", glass, white) { tapRecord() }.apply { visibility = View.GONE; setPadding(dp(20), dp(10), dp(20), dp(10)) }
         big = label("", 56f, white, true).apply { setShadowLayer(24f, 0f, 4f, Color.BLACK) }
         val top = dp(if (wide) 70 else 96)
         val head = LinearLayout(this).apply {
@@ -155,21 +155,21 @@ open class CameraActivity : Screen() {
         val view = FrameLayout(this).apply {
             addView(preview, -1, -1); addView(grid, -1, -1)
             addView(ImageView(context).apply { setImageBitmap(overlay(prefs, if (wide) 1920 else 1080, if (wide) 1080 else 1920)) }, -1, -1)
-            addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(20); bottomMargin = dp(if (wide) 100 else 170) })
+            addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(20); bottomMargin = dp(20) })
             addView(ring, dp(64), dp(64))
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(progress, FrameLayout.LayoutParams(-1, dp(6), Gravity.TOP))
         }
         setContentView(FrameLayout(this).apply {
-            setBackgroundColor(deep)
+            setBackgroundColor(0xFF1C1F22.toInt())
             addView(view, FrameLayout.LayoutParams(-1, -1).apply { topMargin = top })
             addView(head, FrameLayout.LayoutParams(-1, top, Gravity.TOP))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         })
         progress.progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
             android.graphics.drawable.ColorDrawable(0x55FFFFFF),
-            android.graphics.drawable.ClipDrawable(android.graphics.drawable.ColorDrawable(teal), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)
+            android.graphics.drawable.ClipDrawable(android.graphics.drawable.ColorDrawable(yellow), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)
         )).apply { setId(1, android.R.id.progress) }
         // make the camera area exactly the picture's shape, so its top edge is where the bar is
         view.post {
@@ -249,7 +249,7 @@ open class CameraActivity : Screen() {
         val n = shot()
         guide.move = shots.getOrNull(n)?.let { move(it) }
         status.text = info(head(), timing(n, timeLeft(), 0L))
-        next.text = card(head(), "Tap to record")
+        next.text = "Tap to record"
         next.visibility = if (recording == null && count == 0 && (shots.isEmpty() || n < shots.size)) View.VISIBLE else View.GONE
     }
 
@@ -260,19 +260,13 @@ open class CameraActivity : Screen() {
         return if (last.endsWith("p.mp4")) n else n + 1
     }
 
-    /** The center card: which shot, then what to do, larger and in the theme color. */
-    private fun card(shot: String, action: String) = android.text.SpannableString("$shot\n$action").apply {
-        setSpan(android.text.style.AbsoluteSizeSpan(19, true), shot.length, length, 0)
-        setSpan(android.text.style.ForegroundColorSpan(0xFF2DD4BF.toInt()), shot.length, length, 0)
-    }
-
     /** Line one: which shot. */
     private fun head(): String {
         val n = shot()
         if (shots.isEmpty()) return "Free filming"
         if (n >= shots.size) return "All shots done"
         val what = field(shots[n], 0).let { if (it.length > 22) it.take(21) + "\u2026" else it }
-        return "${n + 1}/${shots.size} $what | ${field(shots[n], 2).ifEmpty { move(shots[n]).label }}"
+        return "${n + 1}/${shots.size} $what" + field(shots[n], 2).let { if (it.isEmpty()) "" else " | $it" }
     }
 
     /** Never more than two lines: the shot, then time and free storage. */
@@ -283,7 +277,7 @@ open class CameraActivity : Screen() {
         paused = !paused
         if (paused) { r.pause(); ui.removeCallbacks(scroll) } else { r.resume(); ui.post(scroll) }
         pause.text = if (paused) "Resume" else "Pause"
-        next.text = card(current, "Tap to resume"); next.visibility = if (paused) View.VISIBLE else View.GONE
+        next.text = "Tap to resume"; next.visibility = if (paused) View.VISIBLE else View.GONE
     }
 
     override fun onStop() {
@@ -368,7 +362,7 @@ open class CameraActivity : Screen() {
                     else if (interrupted) file.renameTo(File(dir, file.name.replace(".mp4", "p.mp4")))
                     record.text = "Record"; idle.forEach { it.visibility = View.VISIBLE }
                     // last shot (or a free take) finished: save by itself and go back
-                    if (!interrupted && file.exists() && (shots.isEmpty() || shot() >= shots.size)) { recording = null; join(); finish() } else refresh()
+                    if (!interrupted && file.exists() && (if (shots.isEmpty()) total > 0 && clips().sumOf { length(it) } >= total - 500 else shot() >= shots.size)) { recording = null; join(); finish() } else refresh()
                 }
             }
     }

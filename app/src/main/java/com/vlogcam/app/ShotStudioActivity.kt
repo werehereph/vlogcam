@@ -36,7 +36,7 @@ class ShotStudioActivity : Screen() {
                 }
                 val box = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14))
-                    background = android.graphics.drawable.GradientDrawable().apply { setColor(card); cornerRadius = dp(18).toFloat() }
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(card); cornerRadius = dp(8).toFloat() }
                 }
                 fun put(v: android.view.View) = box.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                 box.addView(label("Shot ${i + 1}", 16f, ink, true))

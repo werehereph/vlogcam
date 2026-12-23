@@ -55,9 +55,9 @@ class MoveGuide(context: Context) : View(context) {
         paint.style = Paint.Style.FILL; paint.clearShadowLayer()
         paint.typeface = type; paint.textSize = 11 * d; paint.textAlign = Paint.Align.CENTER
         val w = paint.measureText(m.label) / 2 + 16 * d
-        val top = maxOf(cy - half - 40 * d, 4 * d)
-        paint.color = 0xCC0B2E2C.toInt()
-        canvas.drawRoundRect(cx - w, top, cx + w, top + 30 * d, 15 * d, 15 * d, paint)
+        val top = cy - 68 * d   // just above "Tap to record"
+        paint.color = 0xD92D3238.toInt()
+        canvas.drawRoundRect(cx - w, top, cx + w, top + 30 * d, 6 * d, 6 * d, paint)
         paint.color = Color.WHITE
         canvas.drawText(m.label, cx, top + 20 * d, paint)
         if (m != Move.WIDE && m != Move.HOLD) postInvalidateDelayed(33)
