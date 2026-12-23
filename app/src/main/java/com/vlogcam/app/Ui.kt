@@ -15,3 +15,27 @@ fun Context.pill(s: String, fill: Int, ink: Int, click: () -> Unit) = Button(thi
     background = GradientDrawable().apply { setColor(fill); cornerRadius = dp(14).toFloat() }
     minWidth = 0; minimumWidth = 0; setPadding(dp(14), 0, dp(14), 0); setOnClickListener { click() }
 }
+
+/** A labelled dropdown. Pick from the list; nothing cycles on tap. */
+fun Context.drop(title: String, names: List<String>, at: Int, ink: Int = getColor(R.color.ink), card: Int = getColor(R.color.card), pick: (Int) -> Unit) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    addView(label(title, 12f, ink).apply { setPadding(dp(2), 0, 0, dp(4)) })
+    val spin = Spinner(context)
+    spin.adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, names) {
+        override fun getView(p: Int, v: android.view.View?, g: android.view.ViewGroup) = (super.getView(p, v, g) as TextView).apply {
+            setTextColor(ink); typeface = font(); textSize = 14f
+        }
+    }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+    spin.setSelection(at.coerceIn(0, maxOf(names.size - 1, 0)))
+    spin.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(a: AdapterView<*>?, v: android.view.View?, p: Int, id: Long) = pick(p)
+        override fun onNothingSelected(a: AdapterView<*>?) {}
+    }
+    addView(LinearLayout(context).apply {
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        background = GradientDrawable().apply { setColor(card); cornerRadius = dp(12).toFloat() }
+        addView(spin, LinearLayout.LayoutParams(0, dp(48), 1f))
+        addView(label("\u25BE", 16f, ink).apply { setPadding(0, 0, dp(14), 0) })
+    }, LinearLayout.LayoutParams(-1, -2))
+    (spin.layoutParams as LinearLayout.LayoutParams).marginStart = dp(4)
+}

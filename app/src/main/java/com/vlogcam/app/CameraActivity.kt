@@ -53,6 +53,8 @@ open class CameraActivity : ComponentActivity() {
     private var front = true
     private var busy = false
     private var speed = 1
+    private var count = 0
+    private lateinit var big: TextView
     private val idle = mutableListOf<Button>()
     private val ui = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("vlog", MODE_PRIVATE) }
@@ -115,16 +117,17 @@ open class CameraActivity : ComponentActivity() {
         val flip = btn("Flip") { front = !front; bind() }
         val undo = btn("Retake") { clips().lastOrNull()?.delete(); refresh() }
         val done = btn("Save") { join() }
-        record = pill("Record", white, Color.BLACK) { toggleRecord() }.apply { isEnabled = false }
+        record = pill("Record", white, Color.BLACK) { tapRecord() }.apply { isEnabled = false }
         idle += listOf(undo, done)
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(prompter, -1, dp(if (wide) 70 else 130))
             addView(adjust); addView(mic)
             adjustPanel = adjust
-            adjust.addView(row(flip, btn("Script") { toggle(prompter) }))
-            adjust.addView(row(btn("Guide") { toggle(guide) }, btn("Grid") { toggle(grid) }))
-            adjust.addView(btn("Teleprompter speed 1") {}.apply { setOnClickListener { speed = speed % 3 + 1; text = "Teleprompter speed $speed" } })
+            fun onOff(title: String, v: View) = drop(title, listOf("On", "Off"), if (v.visibility == View.VISIBLE) 0 else 1, white, glass) { v.visibility = if (it == 0) View.VISIBLE else View.GONE }
+            adjust.addView(row(onOff("Script", prompter), onOff("Guide", guide), onOff("Grid", grid)).apply { getChildAt(0).layoutParams.height = -2; getChildAt(1).layoutParams.height = -2; getChildAt(2).layoutParams.height = -2 })
+            adjust.addView(drop("Teleprompter speed", listOf("Slow", "Medium", "Fast"), 0, white, glass) { speed = it + 1 })
+            adjust.addView(flip)
             pause = btn("Pause") { togglePause() }.apply { visibility = View.GONE }
             val more = btn("More") { toggle(adjust); if (wide && adjust.visibility == View.VISIBLE) prompter.visibility = View.GONE }
             idle += more
@@ -134,12 +137,14 @@ open class CameraActivity : ComponentActivity() {
                     addView(b, LinearLayout.LayoutParams(-2, dp(40)).apply { setMargins(dp(5), 0, dp(5), 0) })
             })
         }
+        big = label("", 120f, white, true).apply { setShadowLayer(24f, 0f, 4f, Color.BLACK) }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(preview, -1, -1); addView(grid, -1, -1)
             addView(ImageView(context).apply { setImageBitmap(overlay(prefs, if (wide) 1920 else 1080, if (wide) 1080 else 1920)) }, -1, -1)
             addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(if (wide) 60 else 130); bottomMargin = dp(if (wide) 140 else 250) })
             addView(ring, dp(64), dp(64))
+            addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(status, -1, -2)
@@ -148,10 +153,10 @@ open class CameraActivity : ComponentActivity() {
         })
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (recording == null && !busy) { prefs.edit().putBoolean("open", false).apply(); finish() } else Toast.makeText(this@CameraActivity, "Please wait or stop recording first", Toast.LENGTH_SHORT).show()
+                if (count > 0) cancelCount() else if (recording == null && !busy) { prefs.edit().putBoolean("open", false).apply(); finish() } else Toast.makeText(this@CameraActivity, "Please wait or stop recording first", Toast.LENGTH_SHORT).show()
             }
         })
-        preview.onTaps({ x, y -> focus(x, y) }) { if (recording == null && !busy) { front = !front; bind() } }
+        preview.onTaps({ x, y -> focus(x, y) }) { if (recording == null && !busy && count == 0) { front = !front; bind() } }
         prefs.edit().putBoolean("open", true).apply()
         refresh()
         val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
@@ -209,6 +214,7 @@ open class CameraActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (count > 0) cancelCount()
         recording?.let { interrupted = true; it.stop() }
     }
 
@@ -231,6 +237,27 @@ open class CameraActivity : ComponentActivity() {
                 record.isEnabled = true
             } catch (ex: Exception) { status.text = "This camera could not start. Tap Flip." }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    private val countdown = object : Runnable {
+        override fun run() {
+            if (--count > 0) { big.text = count.toString(); ui.postDelayed(this, 1000) } else { big.text = ""; toggleRecord() }
+        }
+    }
+
+    /** Every shot starts after the chosen countdown. Tapping again cancels it. */
+    private fun tapRecord() {
+        if (count > 0) { cancelCount(); return }
+        val wait = listOf(0, 3, 5, 10)[prefs.getInt("countdown", 1)]
+        if (recording != null || wait == 0) { toggleRecord(); return }
+        count = wait; big.text = count.toString(); record.text = "Cancel"
+        idle.forEach { it.visibility = View.GONE }; adjustPanel?.visibility = View.GONE
+        ui.postDelayed(countdown, 1000)
+    }
+
+    private fun cancelCount() {
+        ui.removeCallbacks(countdown); count = 0; big.text = ""; record.text = "Record"
+        idle.forEach { it.visibility = View.VISIBLE }
     }
 
     private fun toggleRecord() {

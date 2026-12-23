@@ -29,27 +29,34 @@ class ShotStudioActivity : ComponentActivity() {
             list.removeAllViews(); rows.clear()
             all.forEachIndexed { i, line ->
                 val p = line.split('|')
-                fun pick(items: List<String>, at: Int) = Spinner(this).apply {
-                    adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, items); setSelection(at.coerceAtLeast(0))
+                val moves = Move.values()
+                lateinit var type: Spinner; lateinit var way: Spinner; lateinit var time: Spinner
+                fun pick(title: String, items: List<String>, at: Int, got: (Spinner) -> Unit) = drop(title, items, at.coerceAtLeast(0), ink, bg) {}.also {
+                    got((it.getChildAt(1) as LinearLayout).getChildAt(0) as Spinner)
                 }
-                val row = Row(
-                    pick(shotTypes, shotTypes.indexOf(p.getOrElse(2) { "" })),
-                    pick(Move.values().map { it.label }, Move.values().indexOfFirst { it.name.equals(p.getOrElse(1) { "" }, true) }),
-                    pick(shotSeconds.map { if (it == 0) "Auto time" else "$it seconds" }, shotSeconds.indexOf(p.getOrElse(3) { "0" }.toIntOrNull() ?: 0)),
-                    EditText(this).apply { hint = "Describe what to film or say"; typeface = font(); setText(p[0]) })
-                rows += row
-                list.addView(label("Shot ${i + 1}", 16f, ink, true))
-                listOf(row.type, row.move, row.time, row.text).forEach { list.addView(it, -1, dp(52)) }
-                list.addView(LinearLayout(this).apply {
-                    addView(pill("Move up", card, ink) { if (i > 0) show(lines().toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }) })
-                    addView(pill("Remove", card, ink) { show(lines().toMutableList().also { l -> l.removeAt(i) }) })
+                val box = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14))
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(card); cornerRadius = dp(18).toFloat() }
+                }
+                fun put(v: android.view.View) = box.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                box.addView(label("Shot ${i + 1}", 16f, ink, true))
+                put(pick("Shot type", shotTypes, shotTypes.indexOf(p.getOrElse(2) { "" })) { type = it })
+                put(pick("Camera move", moves.map { it.label }, moves.indexOfFirst { it.name.equals(p.getOrElse(1) { "" }, true) }) { way = it })
+                put(pick("Length", shotSeconds.map { if (it == 0) "Auto time" else "$it seconds" }, shotSeconds.indexOf(p.getOrElse(3) { "0" }.toIntOrNull() ?: 0)) { time = it })
+                val text = EditText(this).apply { hint = "Describe what to film or say"; typeface = font(); textSize = 15f; setText(p[0]) }
+                put(text)
+                rows += Row(type, way, time, text)
+                list.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+                put(LinearLayout(this).apply {
+                    addView(pill("Move up", card, ink) { if (i > 0) show(lines().toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
+                    addView(pill("Remove", bg, ink) { show(lines().toMutableList().also { l -> l.removeAt(i) }) }, LinearLayout.LayoutParams(0, dp(44), 1f))
                 })
             }
         }
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(24))
             addView(label("Shot Studio", 26f, ink, true)); addView(name); addView(list)
-            addView(pill("Add shot", card, ink) { show(lines() + "|HOLD|Wide shot|0") }, -1, dp(48))
+            addView(pill("Add shot", card, ink) { show(lines() + "|HOLD|Wide shot|0") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(20); bottomMargin = dp(10) })
             addView(pill("Save and use", ink, bg) {
                 val n = name.text.toString().replace('/', ' ').trim().let { if (it.isEmpty() || it in templates) "My guide $it".trim() else it }
                 if (rows.isEmpty()) Toast.makeText(context, "Add a shot first", Toast.LENGTH_SHORT).show()

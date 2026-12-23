@@ -46,22 +46,16 @@ class MainActivity : ComponentActivity() {
             gravity = android.view.Gravity.TOP; setBackgroundColor(card); setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         shots = box("One shot per line, then | wide, pan, tilt, closer or hold", 4); script = box("Type what you want to say (optional)", 4)
-        val chips = LinearLayout(this)
+        val themes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         shots.visibility = android.view.View.GONE
-        fun load() {
-            shots.setText(prefs.getString("guide-$name", templates[name])); script.setText(prefs.getString("script-$name", ""))
-            for (i in 0 until chips.childCount) (chips.getChildAt(i) as Button).alpha = if ((chips.getChildAt(i) as Button).text == name) 1f else .45f
-        }
+        fun load() { shots.setText(prefs.getString("guide-$name", templates[name])); script.setText(prefs.getString("script-$name", "")) }
         fun fill() {
-            chips.removeAllViews()
-            for (t in templates.keys + prefs.getStringSet("mine", emptySet())!!.sorted())
-                chips.addView(pill(t, card, ink) { save(); name = t; load() }, LinearLayout.LayoutParams(-2, dp(44)).apply { marginEnd = dp(8) })
+            val all = templates.keys.toList() + prefs.getStringSet("mine", emptySet())!!.sorted()
+            themes.removeAllViews()
+            themes.addView(drop("Theme or custom guide", all, all.indexOf(name)) { i -> if (all[i] != name) { save(); name = all[i]; load() } })
         }
         fill()
         refreshGuides = { n -> name = n; fill(); load(); save() }
-        lateinit var format: Button
-        fun formatText() = "Format: ${formats[layout]}"
-        format = pill(formatText(), card, ink) { layout = (layout + 1) % 3; format.text = formatText() }
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(24))
             addView(label("Vlog Cam", 30f, ink, true))
@@ -74,14 +68,10 @@ class MainActivity : ComponentActivity() {
                     override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
                 })
             }
-            fun cycle(key: String, title: String, names: List<String>, def: Int): Button {
-                lateinit var b: Button
-                fun t() = "$title: ${names[prefs.getInt(key, def)]}"
-                b = pill(t(), card, ink) { prefs.edit().putInt(key, (prefs.getInt(key, def) + 1) % names.size).apply(); b.text = t() }
-                return b
-            }
+            fun cycle(key: String, title: String, names: List<String>, def: Int) =
+                drop(title, names, prefs.getInt(key, def)) { prefs.edit().putInt(key, it).apply() }
             section("Theme")
-            addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+            add(themes)
             add(pill("Open Shot Studio", card, ink) { save(); studio.launch(Intent(context, ShotStudioActivity::class.java).putExtra("name", name)) })
             section("Script"); add(script)
             section("Text on video")
@@ -109,9 +99,11 @@ class MainActivity : ComponentActivity() {
                     override fun onStopTrackingTouch(s: SeekBar) {}
                 })
             })
-            section("Video"); add(format)
+            section("Video"); add(drop("Format", formats, layout) { layout = it })
+            add(cycle("countdown", "Countdown before each shot", listOf("Off", "3 s", "5 s", "10 s"), 1))
             add(cycle("length", "Video length", listOf("No limit", "15 s", "30 s", "1 min", "3 min"), 0))
             add(cycle("beauty", "Beauty", listOf("Off", "Light", "Medium", "Strong"), 0))
+            add(pill("Edit videos and reaction", card, ink) { save(); startActivity(Intent(context, EditActivity::class.java)) })
             addView(pill("Start filming", ink, bg) { save(); film() }, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(12) })
         }
         setContentView(ScrollView(this).apply { addView(page) })
