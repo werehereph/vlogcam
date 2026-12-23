@@ -20,6 +20,14 @@ class MainActivity : Screen() {
         super.onCreate(state)
         val ink = getColor(R.color.ink); val card = getColor(R.color.card)
         page("Vlog Cam Studio", "What would you like to do?", back = false) {
+            // Vlog Cam: type the words if you like, then go straight to the camera
+            heading("Vlog Cam")
+            put(field("vlog-title", "Text shown on the video").clearable(), 0)
+            put(pill("\u25CF  Record", getColor(R.color.accent), getColor(R.color.on)) {
+                val wideShape = getSharedPreferences("vlog", MODE_PRIVATE).getInt("layout", 0) > 0
+                startActivity(Intent(context, if (wideShape) WideCameraActivity::class.java else CameraActivity::class.java)
+                    .putExtra("quick", true).putExtra("name", "Quick vlog"))
+            }.apply { textSize = 17f; minHeight = dp(64) })
             heading("Your handle")
             remember()
             put(field("handle", "@yourname").apply { isSingleLine = true }.clearable { past() }, 0)
@@ -34,12 +42,12 @@ class MainActivity : Screen() {
                     setSpan(android.text.style.TypefaceSpan(android.graphics.Typeface.DEFAULT), title.length, length, 0)
                 }
             })
-            menu("Vlog Cam", "Film a video step by step", VlogPage::class.java)
+            menu("Highlight Cam", "Film a video step by step, with a guide", VlogPage::class.java)
             menu("Edit one video", "Add your words to a video", EditActivity::class.java, "one")
             menu("Edit multiple clips", "Join 4 to 10 videos", EditActivity::class.java, "many")
             menu("Reaction video", "Record yourself watching a video", EditActivity::class.java, "react")
             menu("Shot Studio", "Make your own shot list", ShotStudioActivity::class.java)
-            menu("Settings", "Light or dark, colors and logo", SettingsActivity::class.java)
+            menu("Settings", "Look, camera, text and logo", SettingsActivity::class.java)
         }
         if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         if (java.io.File(filesDir, "jobs").listFiles().orEmpty().isNotEmpty()) startForegroundService(Intent(this, SaveService::class.java))

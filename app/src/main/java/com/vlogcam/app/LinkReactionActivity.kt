@@ -20,7 +20,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** The linked video plays in its own web player while the front camera records your reaction. Only you are saved. */
-class LinkReactionActivity : ComponentActivity() {
+class LinkReactionActivity : Screen() {
     companion object {
         fun youtubeId(url: String) = Regex("^https://(?:www\\.|m\\.)?(?:youtu\\.be/|youtube\\.com/(?:watch\\?(?:.*&)?v=|shorts/|live/|embed/))([A-Za-z0-9_-]{11})")
             .find(url)?.groupValues?.get(1)

@@ -46,20 +46,20 @@ open class CameraActivity : Screen() {
     private lateinit var prompter: ScrollView
     private lateinit var record: Button
     private lateinit var mic: ProgressBar
-    private lateinit var zoom: SeekBar
-    private lateinit var light: SeekBar
     private var camera: Camera? = null
     private var recording: Recording? = null
     private var front = true
     private var busy = false
     private var speed = 1
+    private var discard = false       // Retake or Cancel recording: throw the running take away
+    private var saveAfter = false     // Save was chosen: join as soon as the running take is closed
+    private var wipe = false          // Cancel recording: throw away every clip
     private var count = 0
     private lateinit var big: TextView
     private lateinit var next: Button
     private lateinit var progress: ProgressBar
     private lateinit var micName: TextView
     private var current = ""
-    private val idle = mutableListOf<Button>()
     private val ui = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("vlog", MODE_PRIVATE) }
     private val layout by lazy { prefs.getInt("layout", 0) }
@@ -68,9 +68,9 @@ open class CameraActivity : Screen() {
     private var paused = false
     private lateinit var guide: MoveGuide
     private var limit = 0L   // milliseconds for this take, 0 = no limit
-    private lateinit var ring: View
     private lateinit var pause: Button
-    private var adjustPanel: View? = null
+    private val quick by lazy { intent.getBooleanExtra("quick", false) }   // opened by the Vlog Cam button
+    private val words by lazy { if (quick) prefs.getString("vlog-title", "") else null }
     private val shots by lazy { intent.getStringExtra("shots").orEmpty().lines().filter { it.isNotBlank() } }
     private val dir by lazy { File(filesDir, "${intent.getStringExtra("name")}-$layout").apply { mkdirs() } }
     private fun clips() = dir.listFiles().orEmpty().sortedBy { it.name }
@@ -88,10 +88,6 @@ open class CameraActivity : Screen() {
         preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
         val grid = ThirdsView(this).apply { visibility = View.GONE }
         guide = MoveGuide(this)
-        ring = View(this).apply {
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(dp(2), white) }
-            visibility = View.GONE
-        }
         status = label("", 13f, white).apply { gravity = Gravity.CENTER; setBackgroundColor(glass) }
         val script = intent.getStringExtra("script").orEmpty()
         prompter = ScrollView(this).apply {
@@ -99,30 +95,16 @@ open class CameraActivity : Screen() {
             addView(label(script, 22f, white).apply { setPadding(dp(16), dp(8), dp(16), dp(80)) })
         }
         mic = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
-        fun slider(change: (Int) -> Unit) = SeekBar(this).apply {
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar, v: Int, user: Boolean) { if (user) change(v) }
-                override fun onStartTrackingTouch(s: SeekBar) {}
-                override fun onStopTrackingTouch(s: SeekBar) {}
-            })
-        }
-        zoom = slider { camera?.cameraControl?.setLinearZoom(it / 100f) }
-        light = slider { v -> camera?.let { it.cameraControl.setExposureCompensationIndex(v + it.cameraInfo.exposureState.exposureCompensationRange.lower) } }
-        val adjust = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(glass); visibility = View.GONE
-            addView(label("Zoom", 12f, white)); addView(zoom); addView(label("Exposure", 12f, white)); addView(light)
-        }
         fun btn(s: String, f: () -> Unit) = pill(s, glass, white, f)
-        fun toggle(v: View) { v.visibility = if (v.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-        fun row(vararg b: View) = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            b.forEach { addView(it, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }) }
-        }
-        val flip = btn("Flip") { front = !front; bind() }
-        val undo = btn("Retake") { clips().lastOrNull()?.delete(); refresh() }
+        val flip = btn("Flip") { flipCamera() }
+        val undo = btn("Retake") { retake() }
         val save = btn("Save") { askSave() }
         record = pill("Record", white, Color.BLACK) { tapRecord() }.apply { isEnabled = false }
-        idle += listOf(undo, flip, save)
+        pause = btn("Pause") { if (recording != null) togglePause() else toast("Tap Record first") }
+        speed = prefs.getInt("speed", 0) + 1
+        prompter.visibility = if (script.isNotBlank() && prefs.getInt("showScript", 0) == 0) View.VISIBLE else View.GONE
+        guide.visibility = if (prefs.getInt("showGuide", 0) == 0) View.VISIBLE else View.GONE
+        grid.visibility = if (prefs.getInt("showGrid", 1) == 0) View.VISIBLE else View.GONE
         status.maxLines = 2; status.setPadding(dp(14), dp(6), dp(14), dp(6))
         
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(yellow) }
@@ -130,19 +112,14 @@ open class CameraActivity : Screen() {
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(prompter, -1, dp(if (wide) 70 else 130))
-            addView(adjust)
             addView(micName); addView(mic, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(80), 0, dp(80), 0) })
-            adjustPanel = adjust
-            fun onOff(title: String, v: View) = drop(title, listOf("On", "Off"), if (v.visibility == View.VISIBLE) 0 else 1, white, glass) { v.visibility = if (it == 0) View.VISIBLE else View.GONE }
-            adjust.addView(row(onOff("Script", prompter), onOff("Guide", guide), onOff("Grid", grid)).apply { getChildAt(0).layoutParams.height = -2; getChildAt(1).layoutParams.height = -2; getChildAt(2).layoutParams.height = -2 })
-            adjust.addView(drop("Teleprompter speed", listOf("Slow", "Medium", "Fast"), 0, white, glass) { speed = it + 1 })
-            pause = btn("Pause") { togglePause() }.apply { visibility = View.GONE }
-            val more = btn("More") { toggle(adjust); if (wide && adjust.visibility == View.VISIBLE) prompter.visibility = View.GONE }
-            idle += more
+            // five buttons of one size, centred; none is ever hidden, so none ever stretches
+            val size = minOf(dp(68), resources.displayMetrics.widthPixels / 5 - dp(6))
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(24)); clipToPadding = false
-                for (b in listOf(undo, pause, record, save, flip, more))
-                    addView(b.apply { elevation = dp(8).toFloat(); setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, dp(if (b === record) 56 else 44), if (b === record) 1.4f else 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+                for (b in listOf(undo, pause, record, flip, save))
+                    addView(b.apply { elevation = dp(8).toFloat(); setPadding(0, 0, 0, 0); textSize = 12f; maxLines = 1 },
+                        LinearLayout.LayoutParams(size, dp(52)).apply { setMargins(dp(3), 0, dp(3), 0) })
             })
         }
         next = pill("", glass, white) { tapRecord() }.apply { visibility = View.GONE; setPadding(dp(20), dp(10), dp(20), dp(10)) }
@@ -154,9 +131,8 @@ open class CameraActivity : Screen() {
         }
         val view = FrameLayout(this).apply {
             addView(preview, -1, -1); addView(grid, -1, -1)
-            addView(ImageView(context).apply { setImageBitmap(overlay(prefs, if (wide) 1920 else 1080, if (wide) 1080 else 1920)) }, -1, -1)
+            addView(ImageView(context).apply { setImageBitmap(overlay(prefs, if (wide) 1920 else 1080, if (wide) 1080 else 1920, words)) }, -1, -1)
             addView(guide, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(20); bottomMargin = dp(20) })
-            addView(ring, dp(64), dp(64))
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(progress, FrameLayout.LayoutParams(-1, dp(6), Gravity.TOP))
@@ -184,23 +160,31 @@ open class CameraActivity : Screen() {
             }
         })
         next.isClickable = false; next.isFocusable = false
-        preview.onTaps({ x, y ->
-            focus(x, y)
-            if (adjust.visibility == View.VISIBLE) adjust.visibility = View.GONE
-            else if (recording != null) togglePause()
-            else if (!busy && record.isEnabled && (shots.isEmpty() || shot() < shots.size)) tapRecord()
-        }) { if (recording == null && !busy && count == 0) { front = !front; bind() } }
-        prefs.edit().putBoolean("open", true).apply()
+        // one tap pauses or resumes, two taps flip the camera; only the Record button starts
+        preview.onTaps({ _, _ -> if (recording != null) togglePause() }) { flipCamera() }
+        if (!quick) prefs.edit().putBoolean("open", true).apply()
         refresh()
         val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (need.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) start() else ask.launch(need)
     }
 
-    private fun focus(x: Float, y: Float) {
-        val cam = camera ?: return
-        cam.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(preview.meteringPointFactory.createPoint(x, y)).build())
-        ring.x = x - dp(32); ring.y = y - dp(32); ring.visibility = View.VISIBLE
-        ui.postDelayed({ ring.visibility = View.GONE }, 900)
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    private fun flipCamera() { if (::video.isInitialized) { front = !front; bind() } }
+
+    /** Retake: during a countdown it cancels, while filming it drops this take, otherwise it removes the last clip. */
+    private fun retake() {
+        if (count > 0) { cancelCount(); return }
+        recording?.let { discard = true; it.stop(); return }
+        val last = clips().lastOrNull() ?: return toast("Nothing to retake yet")
+        last.delete(); refresh(); toast("Last clip removed")
+    }
+
+    /** Record, Stop, Pause and Resume text. Pause is dimmed until something is recording. */
+    private fun buttons() {
+        record.text = if (count > 0) "Cancel" else if (recording != null) "Stop" else "Record"
+        pause.text = if (recording != null && paused) "Resume" else "Pause"
+        pause.alpha = if (recording != null) 1f else .45f
     }
 
     private fun move(line: String) = Move.values().firstOrNull { it.name.equals(field(line, 1), true) } ?: Move.HOLD
@@ -212,7 +196,7 @@ open class CameraActivity : Screen() {
         catch (e: Exception) { 0L } finally { r.release() }
     }
 
-    private val total by lazy { listOf(0, 15, 30, 60, 180)[prefs.getInt("length", 0)] * 1000L }
+    private val total by lazy { if (quick) 0L else listOf(0, 15, 30, 60, 180)[prefs.getInt("length", 0)] * 1000L }
 
     /** Milliseconds for each shot: its own seconds or a usual time for the camera move, stretched to the video length. */
     private val plan by lazy {
@@ -249,8 +233,8 @@ open class CameraActivity : Screen() {
         val n = shot()
         guide.move = shots.getOrNull(n)?.let { move(it) }
         status.text = info(head(), timing(n, timeLeft(), 0L))
-        next.text = "Tap to record"
-        next.visibility = if (recording == null && count == 0 && (shots.isEmpty() || n < shots.size)) View.VISIBLE else View.GONE
+        next.visibility = View.GONE
+        buttons()
     }
 
     /** A clip cut off by leaving the app ends in "p", so filming carries on with the same shot. */
@@ -263,7 +247,7 @@ open class CameraActivity : Screen() {
     /** Line one: which shot. */
     private fun head(): String {
         val n = shot()
-        if (shots.isEmpty()) return "Free filming"
+        if (shots.isEmpty()) return "Free filming, clips: ${clips().size}"
         if (n >= shots.size) return "All shots done"
         val what = field(shots[n], 0).let { if (it.length > 22) it.take(21) + "\u2026" else it }
         return "${n + 1}/${shots.size} $what" + field(shots[n], 2).let { if (it.isEmpty()) "" else " | $it" }
@@ -276,7 +260,7 @@ open class CameraActivity : Screen() {
         val r = recording ?: return
         paused = !paused
         if (paused) { r.pause(); ui.removeCallbacks(scroll) } else { r.resume(); ui.post(scroll) }
-        pause.text = if (paused) "Resume" else "Pause"
+        buttons()
         next.text = "Tap to resume"; next.visibility = if (paused) View.VISIBLE else View.GONE
     }
 
@@ -301,7 +285,9 @@ open class CameraActivity : Screen() {
             try {
                 camera = p.bindToLifecycle(this, if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, view, video)
                 val e = camera!!.cameraInfo.exposureState.exposureCompensationRange
-                light.max = e.upper - e.lower; light.progress = -e.lower; zoom.progress = 0
+                val light = prefs.getInt("exposure", 50) - 50   // 50 is normal
+                camera!!.cameraControl.setExposureCompensationIndex(if (light < 0) -light * e.lower / 50 else light * e.upper / 50)
+                camera!!.cameraControl.setLinearZoom(prefs.getInt("zoom", 0) / 100f)
                 record.isEnabled = true
             } catch (ex: Exception) { status.text = "This camera could not start. Tap Flip." }
         }, ContextCompat.getMainExecutor(this))
@@ -319,32 +305,30 @@ open class CameraActivity : Screen() {
         next.visibility = View.GONE
         val wait = listOf(0, 3, 5, 10)[prefs.getInt("countdown", 1)]
         if (recording != null || wait == 0) { toggleRecord(); return }
-        count = wait; big.text = count.toString(); record.text = "Cancel"
-        idle.forEach { it.visibility = View.GONE }; adjustPanel?.visibility = View.GONE
+        count = wait; big.text = count.toString(); buttons()
         ui.postDelayed(countdown, 1000)
     }
 
     private fun cancelCount() {
-        ui.removeCallbacks(countdown); count = 0; big.text = ""; record.text = "Record"
-        idle.forEach { it.visibility = View.VISIBLE }; refresh()
+        ui.removeCallbacks(countdown); count = 0; big.text = ""; refresh()
     }
 
+    @androidx.annotation.OptIn(markerClass = [androidx.camera.video.ExperimentalPersistentRecording::class])
     private fun toggleRecord() {
         recording?.let { it.stop(); return }
         video.targetRotation = preview.display.rotation
         val file = File(dir, "%03d-%d-%s.mp4".format(java.util.Locale.US, shot(), System.currentTimeMillis(), if (front) "f" else "b"))
         next.visibility = View.GONE
-        interrupted = false; paused = false; pause.text = "Pause"; pause.visibility = View.VISIBLE
+        interrupted = false; paused = false; discard = false; saveAfter = false; wipe = false
         val title = head()
         current = title
         val n = shot()
         micName.visibility = View.VISIBLE
         limit = timeLeft()
-        idle.forEach { it.visibility = View.GONE }
-        adjustPanel?.visibility = View.GONE
-        record.text = "Stop"; prompter.scrollTo(0, 0)
-        prefs.edit().putBoolean("open", true).apply()
-        recording = video.output.prepareRecording(this, FileOutputOptions.Builder(file).build()).withAudioEnabled()
+        prompter.scrollTo(0, 0)
+        if (!quick) prefs.edit().putBoolean("open", true).apply()
+        // persistent: the recording carries on while the camera is flipped
+        recording = video.output.prepareRecording(this, FileOutputOptions.Builder(file).build()).withAudioEnabled().asPersistentRecording()
             .start(ContextCompat.getMainExecutor(this)) { e ->
                 if (e is VideoRecordEvent.Start) ui.post(scroll)
                 if (e is VideoRecordEvent.Status) {
@@ -357,32 +341,43 @@ open class CameraActivity : Screen() {
                 }
                 if (e is VideoRecordEvent.Finalize) {
                     ui.removeCallbacks(scroll); recording = null; mic.progress = 0; micName.visibility = View.INVISIBLE
-                    pause.visibility = View.GONE
-                    if (file.length() == 0L) file.delete()
+                    if (file.length() == 0L || discard) file.delete()
                     else if (interrupted) file.renameTo(File(dir, file.name.replace(".mp4", "p.mp4")))
-                    record.text = "Record"; idle.forEach { it.visibility = View.VISIBLE }
-                    // last shot (or a free take) finished: save by itself and go back
-                    if (!interrupted && file.exists() && (if (shots.isEmpty()) total > 0 && clips().sumOf { length(it) } >= total - 500 else shot() >= shots.size)) { recording = null; join(); finish() } else refresh()
+                    // last shot (or a timed free take) finished: save by itself and go back
+                    val complete = !interrupted && file.exists() && (if (shots.isEmpty()) total > 0 && clips().sumOf { length(it) } >= total - 500 else shot() >= shots.size)
+                    if (wipe) deleteAll()
+                    else if (saveAfter || (complete && !discard)) { join(); finish() }
+                    else refresh()
                 }
             }
+        buttons()
     }
 
-    /** Save button: keep what is filmed, or throw it away and start over. */
+    /** Save button: save the recording or cancel it. Back or a tap outside returns to the camera. */
     private fun askSave() {
-        val n = clips().size
-        if (n == 0) { Toast.makeText(this, "Record a clip first", Toast.LENGTH_SHORT).show(); return }
-        android.app.AlertDialog.Builder(this).setTitle("Finish this video?").setMessage("Clips recorded: $n")
-            .setPositiveButton("Save video") { _, _ -> join(); finish() }
-            .setNegativeButton("Delete clips") { _, _ -> clips().forEach { it.delete() }; prompter.scrollTo(0, 0); refresh() }
-            .setNeutralButton("Keep filming", null)
+        if (count > 0) cancelCount()
+        if (recording == null && clips().isEmpty()) return toast("Record a clip first")
+        if (recording != null && !paused) togglePause()
+        android.app.AlertDialog.Builder(this).setTitle("Save this recording?")
+            .setPositiveButton("Save") { _, _ -> recording?.let { saveAfter = true; it.stop() } ?: run { join(); finish() } }
+            .setNegativeButton("Cancel recording") { _, _ -> confirmCancel() }
             .show()
     }
+
+    private fun confirmCancel() {
+        android.app.AlertDialog.Builder(this).setMessage("Delete this recording and all its clips?")
+            .setPositiveButton("Delete") { _, _ -> recording?.let { discard = true; wipe = true; it.stop() } ?: deleteAll() }
+            .setNegativeButton("Keep", null)
+            .show()
+    }
+
+    private fun deleteAll() { clips().forEach { it.delete() }; prompter.scrollTo(0, 0); refresh() }
 
     private fun join() {
         val list = clips()
         if (list.isEmpty()) { Toast.makeText(this, "Record a clip first", Toast.LENGTH_SHORT).show(); return }
         val job = File(filesDir, "jobs/${System.currentTimeMillis()}").apply { mkdirs() }
-        File(job, "overlay.png").outputStream().use { overlay(prefs, if (layout == 1) 1920 else 1080, if (layout == 1) 1080 else 1920).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(job, "overlay.png").outputStream().use { overlay(prefs, if (layout == 1) 1920 else 1080, if (layout == 1) 1080 else 1920, words).compress(Bitmap.CompressFormat.PNG, 100, it) }
         File(job, "job.txt").writeText("$layout,${prefs.getInt("beauty", 0)}")
         list.forEach { it.renameTo(File(job, it.name)) }
         prefs.edit().putBoolean("open", false).apply()

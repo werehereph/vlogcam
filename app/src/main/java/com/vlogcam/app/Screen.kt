@@ -8,7 +8,7 @@ import android.view.Gravity
 import android.widget.*
 import androidx.activity.ComponentActivity
 
-val Context.dark get() = getSharedPreferences("vlog", Context.MODE_PRIVATE).getInt("theme", 1) == 1
+val Context.dark get() = getSharedPreferences("vlog", Context.MODE_PRIVATE).getInt("theme", 0) == 1
 
 /** Base of every page: follows the Light or Dark choice (Light unless changed). */
 abstract class Screen : ComponentActivity() {

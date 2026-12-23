@@ -37,7 +37,14 @@ class SettingsActivity : Screen() {
                 }, 0)
             }
             heading("Look")
-            choose("theme", "App theme", listOf("Light", "Charcoal"), 1) { recreate() }
+            choose("theme", "App theme", listOf("Light", "Charcoal")) { recreate() }
+            heading("Camera")
+            slide("zoom", "Zoom", 0)
+            slide("exposure", "Exposure (middle is normal)", 50)
+            choose("showScript", "Script on screen", listOf("On", "Off"))
+            choose("showGuide", "Guide marks", listOf("On", "Off"))
+            choose("showGrid", "Grid", listOf("On", "Off"), 1)
+            choose("speed", "Teleprompter speed", listOf("Slow", "Medium", "Fast"))
             heading("Text on videos")
             choose("ink", "Text color", inks.map { it.first })
             choose("bar", "Bar color", inks.map { it.first }, 1)

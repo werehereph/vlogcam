@@ -78,6 +78,7 @@ open class ReactionActivity : ComponentActivity() {
     private var pausedAt = 0L
     private var provider: ProcessCameraProvider? = null
     private var cameraReady = false
+    private var useFront = true
     private var countdown = 0
     private var startMs = 0L
     private var saved = 0
@@ -138,7 +139,8 @@ open class ReactionActivity : ComponentActivity() {
         findHeadphones()
 
         val view = SurfaceView(this)
-        view.setOnClickListener { if (recorder != null) toggleRecordingPause() else togglePause() }
+        // one tap pauses or resumes, two taps flip the camera, also while recording
+        view.onTaps({ _, _ -> if (recorder != null) toggleRecordingPause() else togglePause() }) { useFront = !useFront; bind() }
         status = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER
             setBackgroundColor(Color.parseColor("#99000000")); setPadding(24, 12, 24, 12)
@@ -154,10 +156,12 @@ open class ReactionActivity : ComponentActivity() {
         pauseBtn = button("Pause").apply { visibility = View.GONE }
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            if (landscape) {
-                orientation = LinearLayout.VERTICAL
-                for (b in listOf(recordBtn, pauseBtn, faceBtn, speedBtn, close)) addView(b, LinearLayout.LayoutParams(-1, -2))
-            } else for (b in listOf(close, faceBtn, speedBtn, pauseBtn, recordBtn)) addView(b, LinearLayout.LayoutParams(-2, -2))
+            if (landscape) orientation = LinearLayout.VERTICAL
+            // every button the same size
+            for (b in if (landscape) listOf(recordBtn, pauseBtn, faceBtn, speedBtn, close) else listOf(close, faceBtn, speedBtn, pauseBtn, recordBtn)) {
+                b.isAllCaps = false; b.textSize = 12f; b.setPadding(0, 0, 0, 0)
+                addView(b, LinearLayout.LayoutParams(dp(if (landscape) 96 else 76), dp(if (landscape) 48 else 52)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
+            }
         }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -366,7 +370,8 @@ open class ReactionActivity : ComponentActivity() {
             }
         }
         try {
-            val front = if (p.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+            val wanted = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+            val front = if (p.hasCamera(wanted)) wanted else if (useFront) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
             p.bindToLifecycle(this, front, preview)
             cameraReady = true; refresh()
         } catch (e: Exception) { finish() }

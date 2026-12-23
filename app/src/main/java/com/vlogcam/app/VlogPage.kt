@@ -34,7 +34,7 @@ class VlogPage : Screen() {
         val ink = getColor(R.color.ink); val card = getColor(R.color.card); val bg = getColor(R.color.bg)
         val all = templates.keys.toList() + prefs.getStringSet("mine", emptySet())!!.sorted()
         made = name() + all
-        page("Vlog Cam", "Follow the steps, then tap Start filming.") {
+        page("Highlight Cam", "Follow the steps, then tap Start filming.") {
             fun choose(key: String, title: String, names: List<String>, def: Int = 0) =
                 put(drop(title, names, prefs.getInt(key, def)) { prefs.edit().putInt(key, it).apply() })
             heading("1. Pick what you are filming")
