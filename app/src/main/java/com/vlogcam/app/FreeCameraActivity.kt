@@ -21,7 +21,7 @@ import java.nio.ByteOrder
 
 class WideFreeCameraActivity : FreeCameraActivity()
 
-private val autoChoices = listOf(0, 3, 4, 6, 8)   // seconds, 0 is off
+private val autoChoices = listOf(0, 2, 3, 4, 6, 8)   // seconds, 0 is off
 
 private const val VS = "attribute vec2 p; uniform mat4 m; uniform vec2 s; uniform float rot; varying vec2 v; void main(){ gl_Position=vec4(p,0.,1.); vec2 t=p*.5*s+.5; vec2 c=t-.5; if(rot>.5&&rot<1.5) t=vec2(c.y,-c.x)+.5; else if(rot>1.5) t=vec2(-c.y,c.x)+.5; v=(m*vec4(t,0.,1.)).xy; }"
 private const val FS = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; uniform samplerExternalOES x; uniform float k; varying vec2 v; void main(){ vec4 c=texture2D(x,v); gl_FragColor=vec4(clamp((c.rgb-.5)*k+.5,0.,1.),1.); }"
@@ -82,7 +82,7 @@ open class FreeCameraActivity : Screen() {
     private lateinit var record: Button
     private lateinit var pause: Button
     private lateinit var prompter: ScrollView
-    private lateinit var banner: TextView
+    private lateinit var banner: LinearLayout
     private lateinit var auto: Button
     private var guarded = false
     private var before = 0L             // time already kept when this recording began
@@ -130,7 +130,10 @@ open class FreeCameraActivity : Screen() {
         })
         val words = ImageView(this).apply { setImageBitmap(overlay(prefs, outW, outH, this@FreeCameraActivity.words, footer = false)) }
         val grid = ThirdsView(this).apply { visibility = if (prefs.getInt("showGrid", 1) == 0) View.VISIBLE else View.GONE }
-        status = label("", 13f, white).apply { gravity = Gravity.CENTER; setBackgroundColor(glass); setPadding(dp(14), dp(6), dp(14), dp(6)) }
+        status = label("", 13f, white).apply {
+            gravity = Gravity.CENTER; setPadding(dp(18), dp(8), dp(18), dp(8)); setLineSpacing(dp(2).toFloat(), 1f)
+            background = rounded(0x99000000.toInt(), 14)
+        }
         big = label("", 56f, white, true).apply { setShadowLayer(24f, 0f, 4f, Color.BLACK) }
         val script = intent.getStringExtra("script").orEmpty()
         speed = prefs.getInt("speed", 0) + 1
@@ -142,10 +145,7 @@ open class FreeCameraActivity : Screen() {
         fun btn(s: String, f: () -> Unit) = pill(s, glass, white, f)
         pause = btn("Pause") { togglePause() }
         auto = btn("") { chooseAutoPause() }
-        banner = label("PAUSED\nTap to resume", 28f, white, true).apply {
-            gravity = Gravity.CENTER; setBackgroundColor(0xB0000000.toInt()); setPadding(dp(24), dp(16), dp(24), dp(16)); visibility = View.GONE
-        }
-        record = pill("Record", white, Color.BLACK) { tapRecord() }
+        banner = pausedCard()
         val flip = btn("Flip") { flipCamera() }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -169,7 +169,7 @@ open class FreeCameraActivity : Screen() {
         val root = FrameLayout(this).apply {
             setBackgroundColor(0xFF1C1F22.toInt())
             addView(picture, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(if (wide) 12 else 40) })
+            addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(if (wide) 12 else 40) })
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(banner, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
@@ -194,6 +194,24 @@ open class FreeCameraActivity : Screen() {
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    private fun rounded(color: Int, corner: Int) = android.graphics.drawable.GradientDrawable().apply { setColor(color); cornerRadius = dp(corner).toFloat() }
+
+    /** The card in the middle of the screen while paused. Taps go through it to the picture. */
+    private fun pausedCard() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE
+        setPadding(dp(32), dp(20), dp(32), dp(18))
+        val icon = LinearLayout(context).apply {
+            gravity = Gravity.CENTER; background = rounded(Color.WHITE, 26)
+            repeat(2) { addView(View(context).apply { background = rounded(0xFF151719.toInt(), 2) },
+                LinearLayout.LayoutParams(dp(6), dp(20)).apply { setMargins(dp(3), 0, dp(3), 0) }) }
+        }
+        addView(icon, LinearLayout.LayoutParams(dp(52), dp(52)).apply { bottomMargin = dp(8) })
+        addView(label("Recording Paused", 18f, Color.WHITE, true).apply { setPadding(0, dp(4), 0, 0); setShadowLayer(12f, 0f, 2f, Color.BLACK) })
+        addView(label("Tap anywhere to continue", 13f, Color.WHITE).apply {
+            setPadding(dp(16), dp(8), dp(16), dp(8)); background = rounded(0x99000000.toInt(), 18)
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+    }
 
     /* ---- drawing ---- */
 
@@ -364,7 +382,7 @@ open class FreeCameraActivity : Screen() {
 
     private fun arm() {
         ui.removeCallbacks(autoPause)
-        val seconds = autoChoices[prefs.getInt("autoPause", 0)]
+        val seconds = prefs.getInt("autoSeconds", 0)
         if (seconds > 0) ui.postDelayed(autoPause, seconds * 1000L)
     }
 
@@ -395,8 +413,8 @@ open class FreeCameraActivity : Screen() {
     private fun chooseAutoPause() {
         val names = autoChoices.map { if (it == 0) "Off: real free filming" else "Pause every $it seconds" }.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle("Auto pause")
-            .setSingleChoiceItems(names, prefs.getInt("autoPause", 0)) { dialog, i ->
-                prefs.edit().putInt("autoPause", i).apply()
+            .setSingleChoiceItems(names, maxOf(autoChoices.indexOf(prefs.getInt("autoSeconds", 0)), 0)) { dialog, i ->
+                prefs.edit().putInt("autoSeconds", autoChoices[i]).apply()
                 if (recorder?.paused == false) arm()
                 dialog.dismiss(); refresh()
             }.show()
@@ -459,22 +477,20 @@ open class FreeCameraActivity : Screen() {
         val r = recorder
         val kept = held
         val paused = !stopping && (r?.paused == true || kept)
-        val s = (if (r != null) (before + elapsed()) % Session.PART_MS else Session.ms(this)) / 1000
-        val time = "%d:%02d of 3:00".format(s / 60, s % 60)
-        val line = when {
-            stopping -> "Keeping your recording…"
-            paused -> "Paused, $time"
-            r != null -> "Recording $time"
-            else -> "Free filming: a video is made every 3 minutes"
-        }
-        status.text = "$line\n%.1f GB free".format(freeBytes() / 1e9)
+        // time left until the next video is made
+        val filmed = if (r != null) before + elapsed() else Session.ms(this)
+        var left = Session.PART_MS - filmed % Session.PART_MS
+        if (limit > 0) left = minOf(left, maxOf(limit - filmed, 0L))
+        val secs = (left + 999) / 1000
+        status.text = if (stopping) "Saving your recording…"
+            else "Free Film  |  Per 3 Minutes Saved\n%d:%02d left  |  %.1f GB free".format(secs / 60, secs % 60, freeBytes() / 1e9)
         big.text = if (countdown > 0) countdown.toString() else ""
         banner.visibility = if (paused && countdown == 0) View.VISIBLE else View.GONE
         record.text = if (countdown > 0) "Cancel" else if (r != null) "Stop" else if (kept) "Make" else "Record"
         record.isEnabled = !stopping && (ready || kept)
         pause.text = if (paused) "Resume" else "Pause"
         pause.alpha = if (r != null || kept) 1f else .45f
-        val every = autoChoices[prefs.getInt("autoPause", 0)]
+        val every = prefs.getInt("autoSeconds", 0)
         auto.text = if (every == 0) "Auto pause: Off" else "Auto pause: $every s"
         if (guarded != (r != null && !stopping)) { guarded = !guarded; guardSwipe(guarded) }
     }
