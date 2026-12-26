@@ -39,6 +39,7 @@ class SettingsActivity : Screen() {
             heading("Look")
             choose("theme", "App theme", listOf("Light", "Charcoal")) { recreate() }
             heading("Camera")
+            choose("mirror", "Mirror selfie", listOf("On", "Off"))
             slide("zoom", "Zoom", 0)
             slide("exposure", "Exposure (middle is normal)", 50)
             choose("showScript", "Script on screen", listOf("On", "Off"))

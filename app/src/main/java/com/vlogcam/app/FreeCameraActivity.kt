@@ -34,6 +34,7 @@ open class FreeCameraActivity : Screen() {
     private val prefs by lazy { getSharedPreferences("vlog", MODE_PRIVATE) }
     private val layout by lazy { prefs.getInt("layout", 0) }
     private val wide by lazy { layout > 0 }
+    private val mirror by lazy { prefs.getInt("mirror", 0) == 0 }
     private val outW by lazy { if (wide) 1920 else 1080 }
     private val outH by lazy { if (wide) 1080 else 1920 }
     private val words by lazy { if (intent.getBooleanExtra("quick", false)) prefs.getString("vlog-title", "") else null }
@@ -254,7 +255,7 @@ open class FreeCameraActivity : Screen() {
         val dst = outW.toFloat() / outH
         var sx = if (source > dst) dst / source else 1f
         val sy = if (source > dst) 1f else source / dst
-        if (cameraFront) sx = -sx       // the front camera is saved like a mirror, as before
+        if (cameraFront && !mirror) sx = -sx
         for (target in listOf(screen, encoder)) {
             if (target == EGL14.EGL_NO_SURFACE) continue
             val onScreen = target == screen

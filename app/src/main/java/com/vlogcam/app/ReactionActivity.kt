@@ -432,8 +432,9 @@ open class ReactionActivity : ComponentActivity() {
         // the camera fills its area, cutting the edges that do not fit
         fun face(area: Box, round: Float) {
             val dst = area.w.toFloat() / area.h
-            val sx = if (source > dst) dst / source else 1f
+            var sx = if (source > dst) dst / source else 1f
             val sy = if (source > dst) 1f else source / dst
+            if (useFront && getSharedPreferences("vlog", MODE_PRIVATE).getInt("mirror", 0) == 1) sx = -sx
             GLES20.glViewport(area.x, area.y, area.w, area.h)
             pass(camProg, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, camTex, matrix, sx, sy, 0f, turn, round)
         }

@@ -307,7 +307,7 @@ open class CameraActivity : Screen() {
 
     private fun start() {
         val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.higherQualityOrLowerThan(Quality.FHD))).build()
-        video = VideoCapture.Builder(recorder).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).build()
+        video = VideoCapture.Builder(recorder).setMirrorMode(if (prefs.getInt("mirror", 0) == 0) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF).build()
         preview.post { bind() }
     }
 
@@ -317,6 +317,7 @@ open class CameraActivity : Screen() {
             val p = future.get(); p.unbindAll()
             val view = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             video.targetRotation = preview.display.rotation
+            preview.scaleX = if (front && prefs.getInt("mirror", 0) == 1) -1f else 1f
             try {
                 camera = p.bindToLifecycle(this, if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, view, video)
                 val e = camera!!.cameraInfo.exposureState.exposureCompensationRange

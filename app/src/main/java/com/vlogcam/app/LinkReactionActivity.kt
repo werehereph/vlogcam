@@ -77,8 +77,12 @@ class LinkReactionActivity : Screen() {
     private fun startCamera() {
         val f = ProcessCameraProvider.getInstance(this)
         f.addListener({
-            val vc = VideoCapture.withOutput(Recorder.Builder().setQualitySelector(
+            val mirror = getSharedPreferences("vlog", MODE_PRIVATE).getInt("mirror", 0) == 0
+            val vc = VideoCapture.Builder(Recorder.Builder().setQualitySelector(
                 QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD))).build())
+                .setMirrorMode(if (mirror) androidx.camera.core.MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else androidx.camera.core.MirrorMode.MIRROR_MODE_OFF).build()
+            view.implementationMode = androidx.camera.view.PreviewView.ImplementationMode.COMPATIBLE
+            view.scaleX = if (mirror) 1f else -1f
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
             try {
                 f.get().bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, preview, vc)
