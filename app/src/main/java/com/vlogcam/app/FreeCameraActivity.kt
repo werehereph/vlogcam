@@ -84,6 +84,7 @@ open class FreeCameraActivity : Screen() {
     private lateinit var prompter: ScrollView
     private lateinit var banner: TextView
     private lateinit var auto: Button
+    private var guarded = false
     private var before = 0L             // time already kept when this recording began
 
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
@@ -168,13 +169,12 @@ open class FreeCameraActivity : Screen() {
         val root = FrameLayout(this).apply {
             setBackgroundColor(0xFF1C1F22.toInt())
             addView(picture, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(if (wide) 46 else 56) })
+            addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(if (wide) 12 else 40) })
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(banner, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }
         setContentView(root)
-        floatBack()
         for (area in listOf(picture, view)) area.onTaps({ _, _ -> togglePause() }) { flipCamera() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -476,6 +476,7 @@ open class FreeCameraActivity : Screen() {
         pause.alpha = if (r != null || kept) 1f else .45f
         val every = autoChoices[prefs.getInt("autoPause", 0)]
         auto.text = if (every == 0) "Auto pause: Off" else "Auto pause: $every s"
+        if (guarded != (r != null && !stopping)) { guarded = !guarded; guardSwipe(guarded) }
     }
 
     override fun onStop() {
@@ -494,6 +495,12 @@ open class FreeCameraActivity : Screen() {
     override fun onPause() {
         super.onPause()
         Session.prefs(this).unregisterOnSharedPreferenceChangeListener(changed)
+    }
+
+    // the bar comes back after a dialog or a return to the app: hide it again
+    override fun onWindowFocusChanged(focused: Boolean) {
+        super.onWindowFocusChanged(focused)
+        if (focused && guarded) guardSwipe(true)
     }
 
     private val changed = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> ui.post { refresh() } }

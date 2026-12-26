@@ -212,6 +212,12 @@ open class CameraActivity : Screen() {
         record.text = if (count > 0) "Cancel" else if (recording != null) "Stop" else "Record"
         pause.text = if (recording != null && paused) "Resume" else "Pause"
         pause.alpha = if (recording != null) 1f else .45f
+        guardSwipe(recording != null)
+    }
+
+    override fun onWindowFocusChanged(focused: Boolean) {
+        super.onWindowFocusChanged(focused)
+        if (focused && recording != null) guardSwipe(true)
     }
 
     private fun move(line: String) = Move.values().firstOrNull { it.name.equals(field(line, 1), true) } ?: Move.HOLD
