@@ -13,6 +13,9 @@
     <activity android:name=".ShotStudioActivity" android:windowSoftInputMode="adjustResize"/>
     <activity android:name=".CameraActivity" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"/>
     <activity android:name=".WideCameraActivity" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"/>
+    <activity android:name=".FreeCameraActivity" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"/>
+    <activity android:name=".WideFreeCameraActivity" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
+    <activity android:name=".ClipsActivity"/>
     <activity android:name=".EditActivity"/>
     <activity android:name=".ReactionActivity" android:screenOrientation="portrait"/>
     <activity android:name=".ReactionLandscapeActivity" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>

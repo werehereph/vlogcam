@@ -17,6 +17,8 @@ class VlogRecorder(
     private val prefix: String = "VlogCam-Vlog",
     bitrate: Int = VIDEO_BPS,
     private val mix: ((ByteArray, Int, Long) -> Unit)? = null,   // may add sound to the microphone audio before it is encoded
+    private val folder: String = Clips.DONE,
+    private val onPart: ((Uri, String) -> Unit)? = null,   // each finished part, with its name
     private val onSaved: (Int) -> Unit,
 ) {
     companion object {
@@ -138,7 +140,7 @@ class VlogRecorder(
     val writing: Boolean @Synchronized get() = current != null
 
     private fun open(startUs: Long): Part? = try {
-        val uri = Saver.newVideo(context, "$prefix-$stamp-part${++count}")!!
+        val uri = Saver.newVideo(context, "$prefix-$stamp-part${++count}", folder)!!
         val fd = context.contentResolver.openFileDescriptor(uri, "rw")!!
         val mux = MediaMuxer(fd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val v = mux.addTrack(vFormat!!)
@@ -149,10 +151,12 @@ class VlogRecorder(
 
     private fun close(p: Part) {
         val number = count
+        val name = "$prefix-$stamp"
         closer.execute {
             try {
                 p.mux.stop(); p.mux.release(); p.fd.close()
                 Saver.publish(context, p.uri)
+                onPart?.invoke(p.uri, name)
                 onSaved(number)
             } catch (e: Exception) { context.contentResolver.delete(p.uri, null, null) }
         }

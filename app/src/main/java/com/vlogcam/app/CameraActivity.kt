@@ -28,7 +28,7 @@ import java.io.File
 
 class WideCameraActivity : CameraActivity()
 
-private class ThirdsView(c: Context) : View(c) {
+class ThirdsView(c: Context) : View(c) {
     private val p = Paint().apply { color = 0x88FFFFFF.toInt(); strokeWidth = 2f }
     override fun onDraw(c: Canvas) {
         // thirds of the 16:9 picture, not of the whole screen
@@ -204,7 +204,7 @@ open class CameraActivity : Screen() {
         if (count > 0) { cancelCount(); return }
         recording?.let { discard = true; it.stop(); return }
         val last = clips().lastOrNull() ?: return toast("Nothing to retake yet")
-        last.delete(); refresh(); toast("Last clip removed")
+        Clips.forget(applicationContext, last.name); last.delete(); refresh(); toast("Last clip removed")
     }
 
     /** Record, Stop, Pause and Resume text. Pause is dimmed until something is recording. */
@@ -370,8 +370,12 @@ open class CameraActivity : Screen() {
                 }
                 if (e is VideoRecordEvent.Finalize) {
                     ui.removeCallbacks(scroll); recording = null; mic.progress = 0; micName.visibility = View.INVISIBLE
+                    var kept: File? = null
                     if (file.length() == 0L || discard) file.delete()
-                    else if (interrupted) file.renameTo(File(dir, file.name.replace(".mp4", "p.mp4")))
+                    else if (interrupted) File(dir, file.name.replace(".mp4", "p.mp4")).let { kept = if (file.renameTo(it)) it else file }
+                    else kept = file
+                    // every kept clip shows in the gallery straight away
+                    kept?.let { k -> val app = applicationContext; Clips.work.execute { if (k.exists()) Clips.export(app, k) } }
                     // last shot (or a timed free take) finished: save by itself and go back
                     val complete = !interrupted && file.exists() && (if (shots.isEmpty()) total > 0 && clips().sumOf { length(it) } >= total - 500 else shot() >= shots.size)
                     if (wipe) deleteAll()
@@ -407,17 +411,31 @@ open class CameraActivity : Screen() {
             .show()
     }
 
-    private fun deleteAll() { clips().forEach { it.delete() }; prompter.scrollTo(0, 0); refresh() }
+    private fun deleteAll() { clips().forEach { Clips.forget(applicationContext, it.name); it.delete() }; prompter.scrollTo(0, 0); refresh() }
 
     private fun join() {
         val list = clips()
         if (list.isEmpty()) { Toast.makeText(this, "Record a clip first", Toast.LENGTH_SHORT).show(); return }
-        val job = File(filesDir, "jobs/${System.currentTimeMillis()}").apply { mkdirs() }
-        File(job, "overlay.png").outputStream().use { overlay(prefs, if (layout == 1) 1920 else 1080, if (layout == 1) 1080 else 1920, words).compress(Bitmap.CompressFormat.PNG, 100, it) }
-        File(job, "job.txt").writeText("$layout,${prefs.getInt("beauty", 0)}")
-        list.forEach { it.renameTo(File(job, it.name)) }
+        val app = applicationContext
+        val job = Clips.newJob(this).apply { mkdirs() }
+        val art = overlay(prefs, if (layout == 1) 1920 else 1080, if (layout == 1) 1080 else 1920, words)
+        val beauty = prefs.getInt("beauty", 0)
+        val shape = layout
+        val moved = list.map { f -> File(job, f.name).also { f.renameTo(it) } }
+        Clips.work.execute {
+            val copies = moved.map { it to Clips.export(app, it) }
+            if (copies.all { it.second != null }) {
+                Clips.queue(app, job, shape, beauty, art, copies.map { Clips.Input(it.second!!, "VlogCam-Shot-${it.first.name}") })
+                moved.forEach { it.delete() }
+                Clips.start(app)
+            } else {
+                // no room for the gallery copy: put the clips back so Save can be tried again
+                moved.forEach { it.renameTo(File(dir, it.name)) }
+                job.deleteRecursively()
+                ui.post { Toast.makeText(app, "Not enough storage to save. Your clips are kept.", Toast.LENGTH_LONG).show() }
+            }
+        }
         prefs.edit().putBoolean("open", false).apply()
-        startForegroundService(android.content.Intent(this, SaveService::class.java))
         Toast.makeText(this, "Processing your vlog. You can keep using the app.", Toast.LENGTH_LONG).show()
         refresh()
     }

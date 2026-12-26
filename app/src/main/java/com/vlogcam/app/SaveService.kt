@@ -1,13 +1,11 @@
 package com.vlogcam.app
 
 import android.app.*
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.*
-import android.provider.MediaStore
 import android.widget.Toast
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -43,46 +41,64 @@ class SaveService : Service() {
             .firstOrNull { File(it, "job.txt").exists() && it.name !in failed }
         if (job == null) { busy = false; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
         busy = true
+        // a very hot phone films first and makes videos later
+        if (getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
+            startForeground(1, note("Phone is hot. Waiting to make your video…", true), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            ui.postDelayed({ next() }, 60_000); return
+        }
         try {
-            val (layout, beautyLevel) = File(job, "job.txt").readText().split(',').map { it.toInt() }
+            val lines = File(job, "job.txt").readLines()
+            val (layout, beautyLevel) = lines[0].split(',').map { it.toInt() }
+            val inputs = lines.drop(1).map { it.split('\t') }.map { Clips.Input(Uri.parse(it[0]), it[1], it[2].toLong(), it[3].toLong()) }
+                .filter { readable(it.uri) }
+            // the clips were deleted from the phone's gallery: nothing left to make
+            if (inputs.isEmpty()) { job.deleteRecursively(); next(); return }
             val w = if (layout == 1) 1920 else 1080; val h = if (layout == 1) 1080 else 1920
             val size = Presentation.createForWidthAndHeight(w, h, if (layout == 2) Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
             val art = OverlayEffect(ImmutableList.of<TextureOverlay>(BitmapOverlay.createStaticBitmapOverlay(BitmapFactory.decodeFile(File(job, "overlay.png").path))))
             val beauty = listOf(0f, .4f, .7f, 1f)[beautyLevel]
-            val items = job.listFiles().orEmpty().filter { it.name.endsWith(".mp4") && it.name != "out.mp4" }.sortedBy { it.name }.map {
-                val effects = mutableListOf<Effect>(Contrast(if (it.name.substringAfterLast('-').startsWith("f")) .12f else .06f))
+            val items = inputs.map {
+                val effects = mutableListOf<Effect>()
+                // free filming clips already had their contrast added while recording
+                if (!it.name.startsWith("VlogCam-Free")) effects.add(Contrast(if (Regex("-fp?\\.mp4$").containsMatchIn(it.name)) .12f else .06f))
                 if (beauty > 0f) effects.add(BeautyEffect(beauty))
                 effects.add(size); effects.add(art)
-                EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(it))).setEffects(Effects(emptyList(), effects)).build()
+                val media = MediaItem.Builder().setUri(it.uri)
+                if (it.endMs > it.startMs) media.setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs(it.startMs).setEndPositionMs(it.endMs).build())
+                EditedMediaItem.Builder(media.build()).setEffects(Effects(emptyList(), effects)).build()
             }
             val out = File(job, "out.mp4").apply { delete() }
             val encoders = DefaultEncoderFactory.Builder(this).setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(16_000_000).build()).build()
             Transformer.Builder(this).setEncoderFactory(encoders).addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) { store(job, out) }
-                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) { done(job, false) }
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) { store(job, out, inputs) }
+                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) { done(job, false, exportException.errorCodeName) }
             }).build().start(Composition.Builder(listOf(EditedMediaItemSequence(items))).build(), out.path)
-        } catch (e: Exception) { done(job, false) }
+        } catch (e: Exception) { done(job, false, e.javaClass.simpleName) }
     }
 
-    private fun store(job: File, file: File) = Thread {
+    private fun readable(uri: Uri) = try { contentResolver.openFileDescriptor(uri, "r")!!.close(); true } catch (e: Exception) { false }
+
+    private fun store(job: File, file: File, inputs: List<Clips.Input>) = Thread {
         var uri: Uri? = null
         val ok = try {
-            val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, "VlogCam-${job.name}.mp4")
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/VlogCam")
-            }
-            uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
+            check(file.length() > 0)
+            uri = Saver.newVideo(this, "VlogCam-${job.name}.mp4")!!
             contentResolver.openOutputStream(uri!!)!!.use { o -> file.inputStream().use { it.copyTo(o) } }
+            Saver.publish(this, uri!!)
             true
         } catch (e: Exception) { uri?.let { contentResolver.delete(it, null, null) }; false }
-        ui.post { done(job, ok) }
+        // the finished video is safely in the gallery: only now remove the clips it was made from
+        if (ok) Clips.work.execute { inputs.forEach { Clips.delete(this, it.uri) } }
+        ui.post { done(job, ok, "could not write the file") }
     }.start()
 
-    private fun done(job: File, ok: Boolean) {
-        val message = if (ok) "Your vlog is saved in Movies/VlogCam" else "Could not save the vlog. Clips are kept and it retries when you reopen the app."
-        if (ok) job.deleteRecursively() else failed.add(job.name)
-        toast(message)
+    private fun done(job: File, ok: Boolean, why: String) {
+        // filming and encoding at once can be too much for a phone: try again when filming ends
+        if (!ok && Saver.cameraBusy) { ui.postDelayed({ next() }, 20_000); return }
+        val message = if (ok) "Your vlog is saved in Movies/VlogCam" else "Could not make a video ($why). The clips are kept in Unprocessed clips."
+        if (ok) job.deleteRecursively() else { failed.add(job.name); job.deleteRecursively() }
+        if (!Saver.cameraBusy) toast(message)
         getSystemService(NotificationManager::class.java).notify(2, note(message, false))
         next()
     }

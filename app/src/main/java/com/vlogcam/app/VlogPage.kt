@@ -60,7 +60,13 @@ class VlogPage : Screen() {
 
     private fun film() {
         val n = name()
-        startActivity(Intent(this, if (prefs.getInt("layout", 0) > 0) WideCameraActivity::class.java else CameraActivity::class.java)
-            .putExtra("name", n).putExtra("shots", prefs.getString("guide-$n", templates[n])).putExtra("script", prefs.getString("script-$n", "")))
+        val wide = prefs.getInt("layout", 0) > 0
+        val shots = prefs.getString("guide-$n", templates[n]).orEmpty()
+        val script = prefs.getString("script-$n", "")
+        if (shots.isBlank()) {   // free filming
+            prefs.edit().putBoolean("open", false).apply()
+            startActivity(Intent(this, if (wide) WideFreeCameraActivity::class.java else FreeCameraActivity::class.java).putExtra("script", script))
+        } else startActivity(Intent(this, if (wide) WideCameraActivity::class.java else CameraActivity::class.java)
+            .putExtra("name", n).putExtra("shots", shots).putExtra("script", script))
     }
 }

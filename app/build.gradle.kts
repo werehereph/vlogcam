@@ -11,8 +11,17 @@ android {
         applicationId = "com.vlogcam.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 15
-        versionName = "2.4"
+        versionCode = 16
+        versionName = "2.5"
+    }
+    // one permanent key, so a new version installs over the old one and nothing is lost
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("vlogcam.jks")
+            storePassword = "vlogcam123"
+            keyAlias = "vlogcam"
+            keyPassword = "vlogcam123"
+        }
     }
     buildTypes {
         release { isMinifyEnabled = false }

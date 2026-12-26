@@ -25,8 +25,8 @@ class MainActivity : Screen() {
             put(field("vlog-title", "Text shown on the video").clearable(), 0)
             put(pill("\u25CF  Record", getColor(R.color.accent), getColor(R.color.on)) {
                 val wideShape = getSharedPreferences("vlog", MODE_PRIVATE).getInt("layout", 0) > 0
-                startActivity(Intent(context, if (wideShape) WideCameraActivity::class.java else CameraActivity::class.java)
-                    .putExtra("quick", true).putExtra("name", "Quick vlog"))
+                startActivity(Intent(context, if (wideShape) WideFreeCameraActivity::class.java else FreeCameraActivity::class.java)
+                    .putExtra("quick", true))
             }.apply { textSize = 17f; minHeight = dp(64) })
             heading("Your handle")
             remember()
@@ -42,6 +42,10 @@ class MainActivity : Screen() {
                     setSpan(android.text.style.TypefaceSpan(android.graphics.Typeface.DEFAULT), title.length, length, 0)
                 }
             })
+            heading("My videos")
+            put(pill("Unprocessed clips", card, ink) { startActivity(Intent(context, ClipsActivity::class.java)) })
+            put(pill("Finished videos", card, ink) { startActivity(Intent(context, ClipsActivity::class.java).putExtra("done", true)) })
+            heading("More")
             menu("Highlight Cam", "Film a video step by step, with a guide", VlogPage::class.java)
             menu("Edit one video", "Add your words to a video", EditActivity::class.java, "one")
             menu("Edit multiple clips", "Join 4 to 10 videos", EditActivity::class.java, "many")
