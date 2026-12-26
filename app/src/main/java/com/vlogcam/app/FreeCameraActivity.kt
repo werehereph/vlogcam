@@ -21,6 +21,8 @@ import java.nio.ByteOrder
 
 class WideFreeCameraActivity : FreeCameraActivity()
 
+private val autoChoices = listOf(0, 3, 4, 6, 8)   // seconds, 0 is off
+
 private const val VS = "attribute vec2 p; uniform mat4 m; uniform vec2 s; uniform float rot; varying vec2 v; void main(){ gl_Position=vec4(p,0.,1.); vec2 t=p*.5*s+.5; vec2 c=t-.5; if(rot>.5&&rot<1.5) t=vec2(c.y,-c.x)+.5; else if(rot>1.5) t=vec2(-c.y,c.x)+.5; v=(m*vec4(t,0.,1.)).xy; }"
 private const val FS = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; uniform samplerExternalOES x; uniform float k; varying vec2 v; void main(){ vec4 c=texture2D(x,v); gl_FragColor=vec4(clamp((c.rgb-.5)*k+.5,0.,1.),1.); }"
 
@@ -80,6 +82,9 @@ open class FreeCameraActivity : Screen() {
     private lateinit var record: Button
     private lateinit var pause: Button
     private lateinit var prompter: ScrollView
+    private lateinit var banner: TextView
+    private lateinit var auto: Button
+    private var before = 0L             // time already kept when this recording began
 
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.all { it }) startCamera() else finish()
@@ -135,11 +140,16 @@ open class FreeCameraActivity : Screen() {
         mic = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         fun btn(s: String, f: () -> Unit) = pill(s, glass, white, f)
         pause = btn("Pause") { togglePause() }
+        auto = btn("") { chooseAutoPause() }
+        banner = label("PAUSED\nTap to resume", 28f, white, true).apply {
+            gravity = Gravity.CENTER; setBackgroundColor(0xB0000000.toInt()); setPadding(dp(24), dp(16), dp(24), dp(16)); visibility = View.GONE
+        }
         record = pill("Record", white, Color.BLACK) { tapRecord() }
         val flip = btn("Flip") { flipCamera() }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(prompter, -1, dp(if (wide) 70 else 130))
+            addView(auto, LinearLayout.LayoutParams(-2, dp(40)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(4) })
             addView(mic, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(80), 0, dp(80), 0) })
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(24))
@@ -160,15 +170,16 @@ open class FreeCameraActivity : Screen() {
             addView(picture, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(if (wide) 46 else 56) })
             addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(banner, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }
         setContentView(root)
         floatBack()
-        for (area in listOf(picture, view)) area.onTaps({ _, _ -> if (countdown > 0) cancelCountdown() else togglePause() }) { flipCamera() }
+        for (area in listOf(picture, view)) area.onTaps({ _, _ -> togglePause() }) { flipCamera() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (countdown > 0) cancelCountdown()
-                if (recorder != null) stopRecording()
+                stopRecording(false)      // kept as a paused recording
                 finish()
             }
         })
@@ -295,26 +306,34 @@ open class FreeCameraActivity : Screen() {
 
     private fun cancelCountdown() { ui.removeCallbacks(count); countdown = 0; refresh() }
 
+    /** Pieces are filmed but not yet a video, and nothing is recording: shown as paused. */
+    private val held get() = recorder == null && Session.pieces(this).isNotEmpty()
+
+    /** The big button: Record, Stop (makes the video) or Make (makes the paused recording). */
     private fun tapRecord() {
         if (countdown > 0) return cancelCountdown()
-        if (recorder != null) return stopRecording()
-        if (!ready || stopping) return
-        if (freeBytes() < 1_000_000_000L) return toast("Not enough storage. Free at least 1 GB first.")
+        if (stopping) return
+        if (recorder != null) return stopRecording(true)
+        if (held) return makeNow()
+        if (!ready || !enoughRoom()) return
         countdown = listOf(0, 3, 5, 10)[prefs.getInt("countdown", 1)]
         if (countdown == 0) startRecording() else { refresh(); ui.postDelayed(count, 1000) }
     }
 
+    private fun enoughRoom() = (freeBytes() >= 1_000_000_000L).also { if (!it) toast("Not enough storage. Free at least 1 GB first.") }
+
+    private fun makeNow() {
+        val app = applicationContext
+        Clips.work.execute { Session.make(app); ui.post { toast("Making your video"); refresh() } }
+    }
+
     private fun startRecording() {
         val app = applicationContext
-        val art = overlay(prefs, outW, outH, words)
-        val shape = layout
-        val beauty = prefs.getInt("beauty", 0)
-        // each finished part is queued at once and made into a video in the background
-        val part = { uri: android.net.Uri, name: String ->
-            Clips.work.execute {
-                Clips.queue(app, Clips.newJob(app), shape, beauty, art, listOf(Clips.Input(uri, name)))
-                Clips.start(app)
-            }
+        val carried = Session.ms(app)
+        Session.begin(app, layout, intent.getBooleanExtra("quick", false))
+        // each finished piece is kept; three minutes of them become a video
+        val part = { uri: android.net.Uri, name: String, ms: Long, full: Boolean ->
+            Clips.work.execute { Session.add(app, Session.Piece(uri, name, ms), full) }
         }
         val r = try {
             VlogRecorder(app, outW, outH, "VlogCam-Free", VlogRecorder.VIDEO_BPS,
@@ -322,39 +341,86 @@ open class FreeCameraActivity : Screen() {
                     var peak = 0
                     for (i in 0 until n - 1 step 32) peak = maxOf(peak, kotlin.math.abs((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 255)))
                     level = peak * 100 / 32768
-                }, Clips.RAW, part) { }
+                }, Clips.RAW, part, maxOf(Session.PART_MS - carried, 1000L) * 1000) { }
         } catch (e: Exception) { return toast("Recording could not start") }
         recorder = r
         Saver.cameraBusy = true
+        before = carried
         startedAt = SystemClock.elapsedRealtime(); pausedFor = 0L; lastBytes = 0L; stalled = 0; warned = false
         gl.post { encoder = window(r.input) }
-        prompter.scrollTo(0, 0)
-        ui.post(tick); ui.post(scroll)
+        ui.post(tick); ui.post(scroll); ui.post(armFirst)
+        refresh()
+    }
+
+    /** The auto pause time starts with the first saved picture. */
+    private val armFirst: Runnable = object : Runnable {
+        override fun run() {
+            val r = recorder ?: return
+            if (!r.writing) ui.postDelayed(this, 30) else if (!r.paused) arm()
+        }
+    }
+
+    private val autoPause = Runnable { recorder?.let { if (!it.paused) pauseNow() } }
+
+    private fun arm() {
+        ui.removeCallbacks(autoPause)
+        val seconds = autoChoices[prefs.getInt("autoPause", 0)]
+        if (seconds > 0) ui.postDelayed(autoPause, seconds * 1000L)
+    }
+
+    private fun pauseNow() {
+        val r = recorder ?: return
+        if (stopping || !r.writing || r.paused) return
+        r.pause(); pausedAt = SystemClock.elapsedRealtime()
+        ui.removeCallbacks(scroll); ui.removeCallbacks(autoPause)
+        refresh()
+    }
+
+    private fun resume() {
+        if (stopping || !ready) return
+        val r = recorder
+        if (r == null) { if (held && enoughRoom()) startRecording(); return }
+        if (!r.paused) return
+        r.resume(); pausedFor += SystemClock.elapsedRealtime() - pausedAt
+        ui.post(scroll); arm()
         refresh()
     }
 
     private fun togglePause() {
-        val r = recorder ?: return
-        if (stopping || !r.writing) return
-        if (r.paused) { r.resume(); pausedFor += SystemClock.elapsedRealtime() - pausedAt; ui.post(scroll) }
-        else { r.pause(); pausedAt = SystemClock.elapsedRealtime(); ui.removeCallbacks(scroll) }
-        refresh()
+        if (countdown > 0) return cancelCountdown()
+        val r = recorder
+        if (r != null && !r.paused) pauseNow() else resume()
     }
 
-    private fun stopRecording() {
+    private fun chooseAutoPause() {
+        val names = autoChoices.map { if (it == 0) "Off: real free filming" else "Pause every $it seconds" }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle("Auto pause")
+            .setSingleChoiceItems(names, prefs.getInt("autoPause", 0)) { dialog, i ->
+                prefs.edit().putInt("autoPause", i).apply()
+                if (recorder?.paused == false) arm()
+                dialog.dismiss(); refresh()
+            }.show()
+    }
+
+    /** Closes the file being written. A video is made only when [make] is true or three minutes are reached. */
+    private fun stopRecording(make: Boolean) {
         val r = recorder ?: return
         if (stopping) return
         stopping = true
-        ui.removeCallbacks(tick); ui.removeCallbacks(scroll)
+        ui.removeCallbacks(tick); ui.removeCallbacks(scroll); ui.removeCallbacks(autoPause); ui.removeCallbacks(armFirst)
         level = 0; mic.progress = 0
         refresh()
+        val app = applicationContext
         gl.post {
             EGL14.eglMakeCurrent(display, pbuffer, pbuffer, egl)
             EGL14.eglDestroySurface(display, encoder); encoder = EGL14.EGL_NO_SURFACE
             Thread {
                 r.stop()
                 Saver.cameraBusy = false      // here, so it is cleared even if the screen is already closed
-                ui.post { recorder = null; stopping = false; if (!isDestroyed) refresh() }
+                Clips.work.execute {          // runs after the last piece has been added
+                    if (make) Session.make(app)
+                    ui.post { recorder = null; stopping = false; if (!isDestroyed) refresh() }
+                }
             }.start()
         }
     }
@@ -374,14 +440,14 @@ open class FreeCameraActivity : Screen() {
             val r = recorder ?: return
             mic.progress = level
             refresh()
-            if (limit > 0 && elapsed() >= limit) return stopRecording()
+            if (limit > 0 && before + elapsed() >= limit) return stopRecording(true)
             if (++beats % 4 == 0) {     // once a second
                 val free = freeBytes()
-                if (free < 500_000_000L) { toast("Storage is almost full. Recording stopped."); return stopRecording() }
+                if (free < 500_000_000L) { toast("Storage is almost full. Recording stopped."); return stopRecording(true) }
                 if (free < 2_000_000_000L && !warned) { warned = true; toast("Storage is getting low") }
                 stalled = if (!r.paused && r.bytes == lastBytes) stalled + 1 else 0
                 lastBytes = r.bytes
-                if (stalled >= 8) { toast("The camera stopped saving. Recording stopped."); return stopRecording() }
+                if (stalled >= 8) { toast("The camera stopped saving. Recording stopped."); return stopRecording(false) }
             }
             ui.postDelayed(this, 250)
         }
@@ -391,27 +457,46 @@ open class FreeCameraActivity : Screen() {
 
     private fun refresh() {
         val r = recorder
-        val s = elapsed() / 1000
-        val time = "%d:%02d".format(s / 60, s % 60)
+        val kept = held
+        val paused = !stopping && (r?.paused == true || kept)
+        val s = (if (r != null) (before + elapsed()) % Session.PART_MS else Session.ms(this)) / 1000
+        val time = "%d:%02d of 3:00".format(s / 60, s % 60)
         val line = when {
-            stopping -> "Saving the last part…"
-            r == null -> "Free filming: a video is saved every 3 minutes"
-            r.paused -> "Paused, $time"
-            else -> "Recording $time, part ${s / 180 + 1}"
+            stopping -> "Keeping your recording…"
+            paused -> "Paused, $time"
+            r != null -> "Recording $time"
+            else -> "Free filming: a video is made every 3 minutes"
         }
         status.text = "$line\n%.1f GB free".format(freeBytes() / 1e9)
         big.text = if (countdown > 0) countdown.toString() else ""
-        record.text = if (countdown > 0) "Cancel" else if (r != null) "Stop" else "Record"
-        record.isEnabled = ready && !stopping
-        pause.text = if (r?.paused == true) "Resume" else "Pause"
-        pause.alpha = if (r != null) 1f else .45f
+        banner.visibility = if (paused && countdown == 0) View.VISIBLE else View.GONE
+        record.text = if (countdown > 0) "Cancel" else if (r != null) "Stop" else if (kept) "Make" else "Record"
+        record.isEnabled = !stopping && (ready || kept)
+        pause.text = if (paused) "Resume" else "Pause"
+        pause.alpha = if (r != null || kept) 1f else .45f
+        val every = autoChoices[prefs.getInt("autoPause", 0)]
+        auto.text = if (every == 0) "Auto pause: Off" else "Auto pause: $every s"
     }
 
     override fun onStop() {
         super.onStop()
         if (countdown > 0) cancelCountdown()
-        stopRecording()
+        stopRecording(false)          // minimized: keep it paused, make nothing
     }
+
+    override fun onResume() {
+        super.onResume()
+        val app = applicationContext
+        Session.prefs(this).registerOnSharedPreferenceChangeListener(changed)
+        Clips.work.execute { Session.prune(app); ui.post { if (!isDestroyed) refresh() } }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Session.prefs(this).unregisterOnSharedPreferenceChangeListener(changed)
+    }
+
+    private val changed = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> ui.post { refresh() } }
 
     override fun onDestroy() {
         super.onDestroy()

@@ -57,6 +57,7 @@ class ClipsActivity : Screen() {
 
     private fun row(into: LinearLayout, item: Clips.Item, ink: Int, card: Int) {
         val busy = item.uri.toString() in waiting
+        val kept = !done && Session.pieces(this).any { it.uri == item.uri }
         val box = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(card); setPadding(dp(8), dp(8), dp(8), dp(8)) }
         val thumb = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { play(item.uri) } }
         box.addView(thumb, LinearLayout.LayoutParams(dp(72), dp(96)))
@@ -67,7 +68,7 @@ class ClipsActivity : Screen() {
         val date = android.text.format.DateFormat.format("MMM d, h:mm a", item.added * 1000)
         val trim = trims[item.uri]?.let { "\nTrimmed ${clock(it.first)} to ${clock(it.second)}" } ?: ""
         val order = picked.keys.indexOf(item.uri).let { if (it < 0 || done) "" else "\nNumber ${it + 1}" }
-        box.addView(label("$date\n${clock(item.ms)}$trim$order" + if (busy) "\nMaking video…" else "", 13f, ink).apply {
+        box.addView(label("$date\n${clock(item.ms)}$trim$order" + if (busy) "\nMaking video…" else if (kept) "\nIn your paused recording" else "", 13f, ink).apply {
             setPadding(dp(12), 0, dp(8), 0); setOnClickListener { play(item.uri) }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         box.addView(CheckBox(this).apply {

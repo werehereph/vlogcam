@@ -18,7 +18,8 @@ class VlogRecorder(
     bitrate: Int = VIDEO_BPS,
     private val mix: ((ByteArray, Int, Long) -> Unit)? = null,   // may add sound to the microphone audio before it is encoded
     private val folder: String = Clips.DONE,
-    private val onPart: ((Uri, String) -> Unit)? = null,   // each finished part, with its name
+    private val onPart: ((Uri, String, Long, Boolean) -> Unit)? = null,   // uri, name, length in ms, true if the part reached its full time
+    private val firstPartUs: Long = PART_US,   // shorter when carrying on a part that was begun earlier
     private val onSaved: (Int) -> Unit,
 ) {
     companion object {
@@ -26,7 +27,8 @@ class VlogRecorder(
         const val PART_US = 180_000_000L
         const val RATE = 44100
     }
-    private class Part(val uri: Uri, val fd: ParcelFileDescriptor, val mux: MediaMuxer, val v: Int, val a: Int, val startUs: Long)
+    private class Part(val uri: Uri, val fd: ParcelFileDescriptor, val mux: MediaMuxer, val v: Int, val a: Int, val startUs: Long,
+        val limitUs: Long, var endUs: Long = startUs, var full: Boolean = false)
 
     private val video = MediaCodec.createEncoderByType("video/avc")
     private val thread = HandlerThread("vlog-video").apply { start() }
@@ -146,7 +148,7 @@ class VlogRecorder(
         val v = mux.addTrack(vFormat!!)
         val a = mux.addTrack(aFormat!!)
         mux.start()
-        Part(uri, fd, mux, v, a, startUs)
+        Part(uri, fd, mux, v, a, startUs, if (count == 1) firstPartUs else PART_US)
     } catch (e: Exception) { null }
 
     private fun close(p: Part) {
@@ -156,7 +158,7 @@ class VlogRecorder(
             try {
                 p.mux.stop(); p.mux.release(); p.fd.close()
                 Saver.publish(context, p.uri)
-                onPart?.invoke(p.uri, name)
+                onPart?.invoke(p.uri, name, (p.endUs - p.startUs) / 1000, p.full)
                 onSaved(number)
             } catch (e: Exception) { context.contentResolver.delete(p.uri, null, null) }
         }
@@ -168,9 +170,10 @@ class VlogRecorder(
         val t = info.presentationTimeUs
         val key = isVideo && info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
         var cur = current
-        if (key && (cur == null || t - cur.startUs >= PART_US)) {
+        if (key && (cur == null || t - cur.startUs >= cur.limitUs)) {
             val next = open(t) ?: return
             previous?.let { close(it) }
+            cur?.full = true
             previous = cur
             current = next
             cur = next
@@ -181,9 +184,9 @@ class VlogRecorder(
         if (!isVideo && t >= cur.startUs) previous?.let { close(it); previous = null }
         val copy = MediaCodec.BufferInfo()
         copy.set(info.offset, info.size, t - target.startUs, info.flags)
-        try { target.mux.writeSampleData(if (isVideo) target.v else target.a, data, copy); bytes += info.size } catch (e: Exception) { }
+        try { target.mux.writeSampleData(if (isVideo) target.v else target.a, data, copy); bytes += info.size; if (isVideo) target.endUs = maxOf(target.endUs, t) } catch (e: Exception) { }
         // ask early for a key frame so the switch lands close to three minutes
-        if (isVideo && t - cur.startUs >= PART_US) video.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+        if (isVideo && t - cur.startUs >= cur.limitUs) video.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
     }
 
     /** Call after the last frame has been drawn. Blocks briefly, so call off the main thread. */

@@ -24,9 +24,7 @@ class MainActivity : Screen() {
             heading("Vlog Cam")
             put(field("vlog-title", "Text shown on the video").clearable(), 0)
             put(pill("\u25CF  Record", getColor(R.color.accent), getColor(R.color.on)) {
-                val wideShape = getSharedPreferences("vlog", MODE_PRIVATE).getInt("layout", 0) > 0
-                startActivity(Intent(context, if (wideShape) WideFreeCameraActivity::class.java else FreeCameraActivity::class.java)
-                    .putExtra("quick", true))
+                startActivity(Session.camera(context).putExtra("quick", true))
             }.apply { textSize = 17f; minHeight = dp(64) })
             heading("Your handle")
             remember()
@@ -55,6 +53,9 @@ class MainActivity : Screen() {
         }
         if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         if (java.io.File(filesDir, "jobs").listFiles().orEmpty().isNotEmpty()) startForegroundService(Intent(this, SaveService::class.java))
-        if (state == null && getSharedPreferences("vlog", MODE_PRIVATE).getBoolean("open", false)) startActivity(Intent(this, VlogPage::class.java))
+        // a paused free recording opens again, still paused
+        if (state == null && Session.pieces(this).isNotEmpty())
+            startActivity(Session.camera(this).putExtra("quick", Session.prefs(this).getBoolean("quick", false)))
+        else if (state == null && getSharedPreferences("vlog", MODE_PRIVATE).getBoolean("open", false)) startActivity(Intent(this, VlogPage::class.java))
     }
 }
