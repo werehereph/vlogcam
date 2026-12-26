@@ -11,8 +11,8 @@ android {
         applicationId = "com.vlogcam.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 21
-        versionName = "2.9.1"
+        versionCode = 22
+        versionName = "2.9.2"
     }
     // one permanent key, so a new version installs over the old one and nothing is lost
     signingConfigs {

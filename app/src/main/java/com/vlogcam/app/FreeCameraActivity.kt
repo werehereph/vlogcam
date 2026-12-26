@@ -208,10 +208,10 @@ open class FreeCameraActivity : Screen() {
                 LinearLayout.LayoutParams(dp(6), dp(20)).apply { setMargins(dp(3), 0, dp(3), 0) }) }
         }
         addView(icon, LinearLayout.LayoutParams(dp(52), dp(52)).apply { bottomMargin = dp(8) })
-        addView(label("Recording Paused", 18f, Color.WHITE, true).apply { setPadding(0, dp(4), 0, 0); setShadowLayer(12f, 0f, 2f, Color.BLACK) })
+        addView(label("Recording Paused", 18f, Color.WHITE, true).apply { setPadding(0, dp(4), 0, 0); setShadowLayer(12f, 0f, 2f, Color.BLACK); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
         addView(label("Tap anywhere to continue", 13f, Color.WHITE).apply {
-            setPadding(dp(16), dp(8), dp(16), dp(8)); background = rounded(0x99000000.toInt(), 18)
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            setPadding(dp(16), dp(8), dp(16), dp(8)); background = rounded(0x99000000.toInt(), 18); gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); gravity = Gravity.CENTER_HORIZONTAL })
     }
 
     /* ---- drawing ---- */
