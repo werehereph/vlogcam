@@ -143,6 +143,7 @@ open class FreeCameraActivity : Screen() {
         }
         mic = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         fun btn(s: String, f: () -> Unit) = pill(s, glass, white, f)
+        record = pill("Record", white, Color.BLACK) { tapRecord() }
         pause = btn("Pause") { togglePause() }
         auto = btn("") { chooseAutoPause() }
         banner = pausedCard()
